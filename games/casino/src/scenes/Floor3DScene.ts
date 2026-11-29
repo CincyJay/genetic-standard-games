@@ -7,6 +7,12 @@ import { ROTATE_ORDER, applyFloorRotation, backToPortrait, type RotatePref } fro
 import type { FloorHandle, FloorState } from '../floor3d/world.ts';
 import { VW, text } from '../ui/common.ts';
 
+/**
+ * The 3D world and its models, only in the prototype build and the dev server. Vite replaces
+ * these two flags with constants, so the regular build drops the import and ships none of it.
+ */
+const loadWorld = import.meta.env.MODE === 'proto' || import.meta.env.DEV ? () => import('../floor3d/world.ts') : null;
+
 const PREFS_KEY = 'va3d.prefs';
 const STATE_KEY = 'floor3d.state';
 
@@ -82,7 +88,7 @@ export class Floor3DScene extends Phaser.Scene {
       this.events.off('back', onBack);
       this.teardown();
     });
-    void import('../floor3d/world.ts').then(async ({ mountFloor, preloadFloorAssets }) => {
+    void loadWorld?.().then(async ({ mountFloor, preloadFloorAssets }) => {
       await preloadFloorAssets();
       if (this.leaving || !this.sys.isActive()) return;
       loading.destroy();
