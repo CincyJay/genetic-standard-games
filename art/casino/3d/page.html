@@ -17,8 +17,10 @@
       import { renderRoom } from './rooms.js';
       import { UI } from './ui.js';
       import { renderWorld } from './worlds.js';
+      import { loadTableFont, renderBlackjackTable } from './blackjackTable.js';
       import { CHIP_COLORS, ball, chip, dealerButton, die, pill, renderCabinet, renderCardTable, renderTable, renderTopDown, ring, rouletteBowl, rouletteRotor, seriesLogo, trophy } from './poker.js';
       await loadFonts();
+      await loadTableFont();
       setupRenderer(320, 320);
       globalThis.renderSymbols = (sets) => {
         const out = {};
@@ -55,7 +57,6 @@
         const small = (t) => ({ text: t, font: '600 30px "Times New Roman", "Liberation Serif", serif', x: 540, y: 826, color: 'rgba(255,244,220,0.55)' });
         const arc = { x: 540, y: 370, r: 620, a0: (52 * Math.PI) / 180, a1: (128 * Math.PI) / 180 };
         const T = {
-          blackjack: { felt: '#0f5a3a', tray: true, shoe: { x: 940, y: 330 }, prints: [big('BLACKJACK PAYS 3 TO 2'), small('Dealer stands on all 17s  ·  side bets 21+3 and Perfect Pairs')], lines: [arc] },
           baccarat: { felt: '#6a0a18', tray: true, shoe: { x: 940, y: 330 }, prints: [big('BACCARAT'), small('Banker pays 0.95 to 1  ·  Tie pays 8 to 1')], lines: [arc] },
           threecard: { felt: '#0c2a6e', tray: true, prints: [big('THREE CARD POKER'), small('Dealer plays with Queen high or better')], lines: [arc] },
           war: { felt: '#3a0f4a', tray: true, shoe: { x: 940, y: 330 }, prints: [big('CASINO WAR'), small('Ties: go to war, or surrender half your bet')], lines: [arc] },
@@ -64,6 +65,7 @@
           uth: { felt: '#0c2a6e', tray: true, prints: [{ text: 'ULTIMATE TEXAS HOLD\'EM', font: '900 64px "Times New Roman", "Liberation Serif", serif', x: 540, y: 760 }, { text: 'Dealer needs a pair to open the Ante', font: '600 30px "Times New Roman", "Liberation Serif", serif', x: 540, y: 812, color: 'rgba(255,244,220,0.55)' }], lines: [arc] },
         };
         for (const [k, cfg] of Object.entries(T)) out[`table-${k}.jpg`] = renderCardTable(cfg);
+        out['table-blackjack.jpg'] = renderBlackjackTable();
         out['cabinet-videopoker.jpg'] = renderCabinet();
         out['ui/roulette-rotor.png'] = renderTopDown(rouletteRotor(920).grp, 920);
         out['ui/roulette-bowl.png'] = renderTopDown(rouletteBowl(920).grp, 1080);

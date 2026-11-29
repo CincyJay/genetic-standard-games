@@ -3,17 +3,53 @@ import Phaser from 'phaser';
 import { Dealer } from '../ui/dealer.ts';
 import { BlackjackRound, Shoe, handTotal, type PlayerHand } from '../logic/blackjack.ts';
 import { PAIR_PAYS, SIDE_NAMES, THREE_PAYS, perfectPairs, twentyOnePlusThree } from '../logic/sidebets.ts';
-import { DISPLAY_FONT, GOLD, SECONDARY, THEME, analytics, audio, fmt, haptics, player, wallet } from '../services.ts';
+import { DISPLAY_FONT, GOLD, THEME, analytics, audio, fmt, haptics, player, wallet } from '../services.ts';
 import { CARD_H, CARD_W, VW, backdrop, banner, chipPicker, coinBar, coinShower, dealCard, flipCard, frame, makeButton, minTap, outOfCoins, padHit, text } from '../ui/common.ts';
 
-const SHOE = { x: 940, y: 330 };
-const DEALER_Y = 470;
-const PLAYER_Y = 1120;
-const BET_Y = 1420;
+/** Where cards are dealt from: the dealer's right hand. */
+const SHOE = { x: 800, y: 460 };
+const DEALER_Y = 695;
+const DEALER_SCALE = 1.06;
+const PLAYER_Y = 1300;
+/** The betting spots while betting, and under the cards while a hand is played. */
+const BET_Y = 1380;
+const PLAY_BET_Y = 1545;
+const HANDS_Y = 1170;
+/** Result banners sit between the dealer's cards and the player's. */
+const BANNER_Y = 950;
 const CHIPS = [10, 50, 100, 500, 1000, 5000];
 /** Column centers for 1, 2 or 3 betting spots. */
 const COLUMNS: Record<number, number[]> = { 1: [540], 2: [300, 780], 3: [190, 540, 890] };
-const SCALE: Record<number, number> = { 1: 1, 2: 0.85, 3: 0.7 };
+const SCALE: Record<number, number> = { 1: 1.15, 2: 0.95, 3: 0.74 };
+/** Radius of the main betting circle and of the side-bet circles, by number of spots. */
+const SPOT_R: Record<number, number> = { 1: 120, 2: 100, 3: 82 };
+const SIDE_R: Record<number, number> = { 1: 62, 2: 54, 3: 40 };
+
+/** A dashed rounded rectangle centred on (cx, cy): a place on the felt where a card will land. */
+function dashedRect(g: Phaser.GameObjects.Graphics, cx: number, cy: number, w: number, h: number, r: number): void {
+  const corners: [number, number, number][] = [
+    [cx + w / 2 - r, cy - h / 2 + r, -90],
+    [cx + w / 2 - r, cy + h / 2 - r, 0],
+    [cx - w / 2 + r, cy + h / 2 - r, 90],
+    [cx - w / 2 + r, cy - h / 2 + r, 180],
+  ];
+  const outline = corners.flatMap(([x, y, from]) =>
+    [0, 15, 30, 45, 60, 75, 90].map((a) => {
+      const rad = Phaser.Math.DegToRad(from + a);
+      return new Phaser.Math.Vector2(x + r * Math.cos(rad), y + r * Math.sin(rad));
+    }),
+  );
+  const path = new Phaser.Curves.Path(outline[0]!.x, outline[0]!.y);
+  for (const p of [...outline.slice(1), outline[0]!]) path.lineTo(p.x, p.y);
+  // a whole number of dashes, so the pattern joins up where it starts
+  const length = path.getLength();
+  const count = Math.round(length / 28);
+  const step = length / count;
+  for (let i = 0; i < count; i++) {
+    const dash = [0, 0.2, 0.4, 0.6].map((f) => path.getPoint(((i + f) * step) / length)!);
+    g.strokePoints(dash);
+  }
+}
 
 export class BlackjackScene extends Phaser.Scene {
   private shoe = new Shoe(6);
@@ -30,6 +66,7 @@ export class BlackjackScene extends Phaser.Scene {
   private controls: Phaser.GameObjects.GameObject[] = [];
   private betLayer!: Phaser.GameObjects.Container;
   private infoText!: Phaser.GameObjects.Text;
+  private dealLabel: Phaser.GameObjects.Text | null = null;
   private busy = false;
   private sideWon = 0;
   private sideStaked = 0;
@@ -46,14 +83,16 @@ export class BlackjackScene extends Phaser.Scene {
 
   create(): void {
     const w = VW;
-    frame(this);
-    // 3D-rendered table: printed felt, chip tray, shoe and padded rail
+    const view = frame(this);
+    // the table: lounge, curved felt with the printed rules, and a padded rail
     backdrop(this, 'table-blackjack');
     this.refresh = coinBar(this, 'Blackjack', () => this.scene.start('room', { room: 'tables' }), 'blackjack');
-    this.dealer = new Dealer(this, 'blackjack');
+    // the dealer sits large behind the table; short screens get a smaller portrait under the top bar
+    const size = Phaser.Math.Clamp(482 - (view.top + 200), 260, 444);
+    this.dealer = new Dealer(this, 'blackjack', w / 2, 482 - size / 2, false, false, size);
     this.time.delayedCall(600, () => this.dealer.greet());
     this.betLayer = this.add.container(0, 0).setDepth(5);
-    this.infoText = text(this, w / 2, BET_Y + 120, '', 34, '800', '#ffffff');
+    this.infoText = text(this, w / 2, 1555, '', 30, '800', '#e9e2c8').setDepth(6).setStroke('#04281f', 6);
     this.bettingPhase();
     (globalThis as Record<string, unknown>).__bj = {
       phase: () => (this.busy ? 'busy' : (this.round?.phase ?? 'betting')),
@@ -89,99 +128,111 @@ export class BlackjackScene extends Phaser.Scene {
     }
   }
 
-  /** Bet circles (and side-bet circles) for each spot, with chips on them. */
-  private showBets(): void {
-    this.betLayer.removeAll(true);
-    const r = Math.round(80 * SCALE[this.spots]!);
-    for (let s = 0; s < this.spots; s++) {
-      const x = this.colX(s);
-      const g = this.add.graphics();
-      g.lineStyle(5, 0xe9c86a, 0.7);
-      g.strokeCircle(x, BET_Y, r);
-      this.betLayer.add(g);
-      if (this.bet > 0) this.chipStack(x, BET_Y, this.bet, r * 1.35);
-      const sides: [boolean, string, number][] = [
-        [this.side21, '21+3', -1],
-        [this.sidePP, 'PP', 1],
-      ];
-      for (const [on, label, dir] of sides) {
-        const sx = x + dir * (r + 40);
-        const sy = BET_Y - 70;
-        const sg = this.add.graphics();
-        sg.lineStyle(3, 0xe9c86a, on ? 0.9 : 0.35);
-        sg.strokeCircle(sx, sy, 34);
-        this.betLayer.add(sg);
-        if (on) this.betLayer.add(this.add.image(sx, sy, `chip-${CHIPS.filter((v) => v <= this.sideBet).pop() ?? 10}`).setDisplaySize(56, 56));
-        this.betLayer.add(text(this, sx, sy + 52, label, 22, '800', on ? GOLD : 'rgba(233,200,106,0.5)'));
-      }
-    }
-    const total = (this.bet + (this.side21 ? this.sideBet : 0) + (this.sidePP ? this.sideBet : 0)) * this.spots;
-    this.infoText.setText(this.bet > 0 ? `${this.spots} hand${this.spots > 1 ? 's' : ''} × ${fmt(this.bet)}${this.side21 || this.sidePP ? ` + side bets` : ''}  ·  total ${fmt(total)}` : 'Tap chips to bet');
+  /** A betting circle printed on the felt; side bets are dim until chosen. */
+  private spotRing(x: number, y: number, r: number, on = true): void {
+    const g = this.add.graphics();
+    g.fillStyle(0x000000, 0.18).fillCircle(x, y, r);
+    g.lineStyle(6, 0xe9c86a, on ? 1 : 0.4).strokeCircle(x, y, r);
+    g.lineStyle(2, 0xe9c86a, on ? 0.8 : 0.35).strokeCircle(x, y, r - 12);
+    this.betLayer.add(g);
   }
 
-  private toggleButton(x: number, y: number, label: string, on: boolean, fn: () => void, w = 200, hitH = 96): void {
-    this.controls.push(
-      padHit(makeButton(this, x, y, label, fn, {
-        width: w,
-        height: 96,
-        fontSize: 32,
-        color: on ? 0xe9b949 : 0x24123a,
-        shadow: on ? 0xa97a1c : 0x0d0414,
-        textColor: on ? '#3a1a00' : '#e9c86a',
-        theme: THEME,
-      }), w, hitH),
-    );
+  /** The betting felt: card outlines, bet circles with chips, and the tappable side-bet circles. */
+  private showBets(): void {
+    this.betLayer.removeAll(true);
+    const slots = this.add.graphics();
+    slots.lineStyle(3, 0xe9c86a, 0.35);
+    for (const dir of [-1, 1]) dashedRect(slots, VW / 2 + dir * 88, DEALER_Y, 150, 210, 16);
+    this.betLayer.add(slots);
+    const r = SPOT_R[this.spots]!;
+    const sr = SIDE_R[this.spots]!;
+    // three spots stand close together, so their side circles tuck in beside the main one
+    const reach = r + sr + (this.spots === 3 ? 6 : 12);
+    for (let s = 0; s < this.spots; s++) {
+      const x = this.colX(s);
+      this.spotRing(x, BET_Y, r);
+      if (this.bet > 0) this.chipStack(x, BET_Y + 6, this.bet, r * 1.25);
+      const sides: [boolean, string, number, () => void][] = [
+        [this.side21, '21+3', -1, () => (this.side21 = !this.side21)],
+        [this.sidePP, 'PAIRS', 1, () => (this.sidePP = !this.sidePP)],
+      ];
+      for (const [on, label, dir, flip] of sides) {
+        const sx = x + dir * reach;
+        const sy = BET_Y - 70;
+        this.spotRing(sx, sy, sr, on);
+        if (on) this.betLayer.add(this.add.image(sx, sy, `chip-${CHIPS.filter((v) => v <= this.sideBet).pop() ?? 10}`).setDisplaySize(sr * 1.4, sr * 1.4));
+        this.betLayer.add(text(this, sx, on ? sy + sr + 22 : sy, label, this.spots === 3 ? 22 : 28, '800', on ? GOLD : '#d9c37e').setStroke('#04281f', 4));
+        const zone = this.add.zone(sx, sy, Math.max(100, sr * 2), Math.max(100, sr * 2)).setInteractive({ useHandCursor: true });
+        zone.on('pointerup', () => {
+          if (this.busy) return;
+          audio.unlock();
+          audio.chip();
+          flip();
+          this.bettingPhase();
+        });
+        this.betLayer.add(zone);
+      }
+    }
+    const sided = this.side21 || this.sidePP;
+    this.infoText.setText(this.bet <= 0 ? 'Tap chips to bet' : sided ? `${this.spots} hand${this.spots > 1 ? 's' : ''} × ${fmt(this.bet)} + side bets` : 'Tap 21+3 or Pairs to add a side bet');
+    this.dealLabel?.setText(this.bet > 0 ? `Deal  ·  ${fmt(this.totalStake())}` : 'Deal');
+  }
+
+  /** Everything the next deal costs: main bets and side bets on every spot. */
+  private totalStake(): number {
+    return (this.bet + (this.side21 ? this.sideBet : 0) + (this.sidePP ? this.sideBet : 0)) * this.spots;
+  }
+
+  /** The 1 / 2 / 3 hands switch on the felt. */
+  private handsSwitch(): void {
+    const g = this.add.graphics().setDepth(6);
+    g.fillStyle(0x08030a, 0.55).fillRoundedRect(260, HANDS_Y - 38, 560, 76, 38);
+    g.lineStyle(3, 0xe9c86a, 0.6).strokeRoundedRect(260, HANDS_Y - 38, 560, 76, 38);
+    this.controls.push(g, text(this, 360, HANDS_Y, 'Hands', 32, '800', '#d9c4dc').setDepth(7));
+    [1, 2, 3].forEach((n, i) => {
+      const x = 500 + i * 110;
+      const on = this.spots === n;
+      if (on) g.fillStyle(0xe9bd52, 1).fillCircle(x, HANDS_Y, 31);
+      const zone = this.add.zone(x, HANDS_Y, 108, 110).setDepth(8).setInteractive({ useHandCursor: true });
+      zone.on('pointerup', () => {
+        audio.unlock();
+        audio.tap();
+        this.spots = n;
+        this.bettingPhase();
+      });
+      this.controls.push(text(this, x, HANDS_Y, String(n), 36, '800', on ? '#3a1a00' : GOLD).setDepth(7), zone);
+    });
   }
 
   private bettingPhase(): void {
     this.busy = false;
     this.clearControls();
-    this.showBets();
     const w = VW;
-    // Rows sit below the bet line (BET_Y + 120) and spread into the extra height of tall phones.
+    // The chips and buttons spread into the extra height of tall phones.
     const extra = Math.max(0, Math.min(180, frame(this).bottom - 1920));
-    const rowY = 1615 + extra * 0.25;
-    const chipY = 1742 + extra * 0.55;
-    const dealY = 1860 + extra;
-    // touch targets: 48 dp tall where the rows have room (tall phones); on 16:9 screens each
-    // row's hit area stops where the next row's begins, so they never overlap
-    const t = minTap(this);
-    const rowH = Math.min(t, chipY - rowY);
-    const chipH = Math.min(t, chipY - rowY, dealY - chipY);
-    const dealH = Math.min(t, dealY - chipY);
-    // hands: 1 / 2 / 3, then side-bet toggles
-    [1, 2, 3].forEach((n, i) =>
-      this.toggleButton(105 + i * 155, rowY, `${n} hand${n > 1 ? 's' : ''}`, this.spots === n, () => {
-        audio.tap();
-        this.spots = n;
-        this.bettingPhase();
-      }, 145, rowH),
-    );
-    this.toggleButton(w - 330, rowY, '21+3', this.side21, () => {
-      audio.chip();
-      this.side21 = !this.side21;
-      this.bettingPhase();
-    }, 170, rowH);
-    this.toggleButton(w - 125, rowY, 'Pairs', this.sidePP, () => {
-      audio.chip();
-      this.sidePP = !this.sidePP;
-      this.bettingPhase();
-    }, 170, rowH);
+    const chipY = 1715 + extra * 0.64;
+    const dealY = 1852 + extra * 0.99;
+    // touch targets: 48 dp tall where the rows have room; the two rows never overlap
+    const rowH = Math.min(minTap(this), dealY - chipY);
+    this.handsSwitch();
     this.controls.push(
       ...chipPicker(this, chipY, CHIPS, this.chip, (v) => {
         this.chip = v;
         this.bet = Math.min(this.bet + v, 50_000);
         this.showBets();
-      }, chipH),
+      }, rowH),
     );
+    const deal = makeButton(this, w / 2 + 160, dealY, 'Deal', () => this.deal(), { width: 640, height: 128, fontSize: 52, theme: THEME });
+    this.dealLabel = deal.list[1] as Phaser.GameObjects.Text;
     this.controls.push(
-      padHit(makeButton(this, w / 2 - 250, dealY, 'Clear', () => {
+      padHit(makeButton(this, 190, dealY, 'Clear', () => {
         audio.tap();
         this.bet = 0;
         this.showBets();
-      }, { width: 300, height: 110, fontSize: 42, ...SECONDARY, theme: THEME }), 300, dealH),
-      padHit(makeButton(this, w / 2 + 170, dealY, 'Deal', () => this.deal(), { width: 440, height: 120, fontSize: 52, theme: THEME }), 440, dealH),
+      }, { width: 290, height: 128, fontSize: 44, color: 0x6b2fb3, textColor: '#ffffff', theme: THEME }), 290, rowH),
+      padHit(deal, 640, rowH),
     );
+    this.showBets();
   }
 
   private deal(): void {
@@ -194,11 +245,13 @@ export class BlackjackScene extends Phaser.Scene {
     audio.unlock();
     this.busy = true;
     this.clearControls();
+    this.dealLabel = null;
+    this.infoText.setText('');
     this.sideWon = 0;
     this.sideStaked = sidePer * this.spots;
     if (this.shoe.needsShuffle) {
       this.shoe.reshuffle();
-      banner(this, 'Shuffling', '', '#ffffff');
+      banner(this, 'Shuffling', '', '#ffffff', BANNER_Y);
     }
     this.round = new BlackjackRound(this.shoe, new Array(this.spots).fill(this.bet));
     analytics.track('level_start', { level: 0, attempt: 1 });
@@ -215,9 +268,11 @@ export class BlackjackScene extends Phaser.Scene {
         list.push(dealCard(this, SHOE, pos.x, PLAYER_Y, h.cards[round2]!, d, SCALE[this.spots]));
         d += 220;
       });
-      this.dealerSprites.push(dealCard(this, SHOE, this.dealerX(round2, 2), DEALER_Y, round2 === 0 ? r.dealer[0]! : null, d));
+      this.dealerSprites.push(dealCard(this, SHOE, this.dealerX(round2, 2), DEALER_Y, round2 === 0 ? r.dealer[0]! : null, d, DEALER_SCALE));
       d += 220;
     }
+    // the felt switches to the playing layout: chips move under the cards
+    this.showBetsDuringPlay();
     this.time.delayedCall(d + 400, () => {
       this.settleSideBets();
       this.busy = false;
@@ -252,7 +307,9 @@ export class BlackjackScene extends Phaser.Scene {
         }
       }
       if (results.length) {
-        const t = text(this, x, PLAYER_Y + 230, results.join('\n'), 28, '900', GOLD).setStroke('#0a1f14', 8).setDepth(30);
+        // above the cards and the result tag, on its own backing so the felt's lettering doesn't show through
+        const above = PLAYER_Y - (CARD_H * SCALE[this.spots]!) / 2 - 74;
+        const t = text(this, x, above, results.join('\n'), 28, '900', GOLD).setOrigin(0.5, 1).setBackgroundColor('#04281f').setPadding(14, 6, 14, 6).setDepth(30);
         this.labels.push(t);
         audio.complete();
         haptics.fire('success');
@@ -272,8 +329,13 @@ export class BlackjackScene extends Phaser.Scene {
   private showBetsDuringPlay(): void {
     this.betLayer.removeAll(true);
     const r = this.round!;
-    const size = Math.round(80 * SCALE[this.spots]!) * 1.1;
-    for (const h of r.hands) this.chipStack(this.handX(h), BET_Y, h.bet, size);
+    const radius = Math.round(84 * Math.min(1, SCALE[this.spots]!));
+    for (const h of r.hands) {
+      // split hands stand closer than a full circle, so theirs shrink to fit
+      const rad = r.hands.filter((x) => x.spot === h.spot).length > 1 ? Math.min(radius, 62) : radius;
+      this.spotRing(this.handX(h), PLAY_BET_Y, rad);
+      this.chipStack(this.handX(h), PLAY_BET_Y, h.bet, rad * 1.25);
+    }
   }
 
   // ---------------------------------------------------------- positions
@@ -300,19 +362,21 @@ export class BlackjackScene extends Phaser.Scene {
     this.clearControls();
     const r = this.round!;
     if (r.phase !== 'player') return;
-    const w = VW;
-    const y = 1710;
-    const btns: [string, () => void, object][] = [
-      ['Hit', () => this.act('hit'), {}],
-      ['Stand', () => this.act('stand'), SECONDARY],
-    ];
-    if (r.canDouble()) btns.push(['Double', () => this.act('double'), { color: 0x0f8a7a, shadow: 0x075046, textColor: '#ffffff' }]);
-    if (r.canSplit()) btns.push(['Split', () => this.act('split'), { color: 0x6b2fb3, shadow: 0x3a1566, textColor: '#ffffff' }]);
-    const bw = btns.length > 2 ? 230 : 380;
-    btns.forEach(([label, fn, style], i) => {
-      const x = w / 2 + (i - (btns.length - 1) / 2) * (bw + 20);
-      this.controls.push(makeButton(this, x, y, label, fn, { width: bw, height: 130, fontSize: 46, theme: THEME, ...style }));
-    });
+    const extra = Math.max(0, Math.min(180, frame(this).bottom - 1920));
+    const y = 1710 + extra * 0.94;
+    const y2 = 1852 + extra * 1.07;
+    const button = (x: number, by: number, h: number, size: number, label: string, fn: () => void, color: number) =>
+      this.controls.push(makeButton(this, x, by, label, fn, { width: 460, height: h, fontSize: size, color, textColor: '#ffffff', theme: THEME }));
+    const turn = r.hands.length > 1 ? `Hand ${r.hands.indexOf(r.hand!) + 1} of ${r.hands.length}` : 'Your turn';
+    // short screens have no room between the bet circle and the buttons for the caption
+    if (extra >= 100) this.controls.push(text(this, VW / 2, y - 100, turn, 34, '800', '#e9e2c8').setStroke('#04281f', 6).setDepth(6));
+    // the two choices every turn has are large; double and split sit below them
+    button(290, y, 150, 60, 'Stand', () => this.act('stand'), 0xd4364e);
+    button(790, y, 150, 60, 'Hit', () => this.act('hit'), 0x2fc27a);
+    const more: [string, () => void, number][] = [];
+    if (r.canDouble()) more.push(['Double', () => this.act('double'), 0x0f8a7a]);
+    if (r.canSplit()) more.push(['Split', () => this.act('split'), 0x6b2fb3]);
+    more.forEach(([label, fn, color], i) => button(more.length > 1 ? 290 + i * 500 : VW / 2, y2, 112, 44, label, fn, color));
     this.updateLabels();
   }
 
@@ -383,11 +447,12 @@ export class BlackjackScene extends Phaser.Scene {
       const t = handTotal(hh.cards);
       const label = t.total > 21 ? 'Bust' : t.soft && t.total < 21 ? `${t.total - 10}/${t.total}` : String(t.total);
       const active = r.phase === 'player' && r.hand === hh && (r.hands.length > 1);
-      this.labels.push(this.badge(this.handX(hh), PLAYER_Y + (CARD_H * SCALE[this.spots]!) / 2 + 44, label, active).setData('total', true));
+      // the total rides the cards' lower edge, clear of the bet circle under them
+      this.labels.push(this.badge(this.handX(hh), PLAYER_Y + (CARD_H * SCALE[this.spots]!) / 2, label, active).setData('total', true));
     }
     if (r.phase === 'settled') {
       const d = handTotal(r.dealer).total;
-      this.labels.push(this.badge(VW / 2, DEALER_Y - CARD_H / 2 - 50, d > 21 ? 'Bust' : String(d), false).setData('total', true));
+      this.labels.push(this.badge(VW / 2, DEALER_Y + (CARD_H * DEALER_SCALE) / 2 + 30, d > 21 ? 'Bust' : String(d), false).setData('total', true));
     }
   }
 
@@ -409,7 +474,7 @@ export class BlackjackScene extends Phaser.Scene {
     const n = r.dealer.length;
     this.dealerSprites.forEach((s, j) => this.tweens.add({ targets: s, x: this.dealerX(j, n), duration: 200 }));
     for (let j = 2; j < n; j++) {
-      this.dealerSprites.push(dealCard(this, SHOE, this.dealerX(j, n), DEALER_Y, r.dealer[j]!, delay));
+      this.dealerSprites.push(dealCard(this, SHOE, this.dealerX(j, n), DEALER_Y, r.dealer[j]!, delay, DEALER_SCALE));
       delay += 500;
     }
     this.time.delayedCall(delay + 300, () => this.settleUi());
@@ -432,13 +497,13 @@ export class BlackjackScene extends Phaser.Scene {
     if (r.hands.some((h) => h.result === 'blackjack')) this.dealer.say('special');
     else this.dealer.react(net, staked);
     if (r.hands.some((h) => h.result === 'blackjack')) {
-      banner(this, 'Blackjack!', net > 0 ? `+${fmt(net)}` : '');
+      banner(this, 'Blackjack!', net > 0 ? `+${fmt(net)}` : '', GOLD, BANNER_Y);
       audio.win();
     } else if (net > 0) {
-      banner(this, 'You win', `+${fmt(net)}`);
+      banner(this, 'You win', `+${fmt(net)}`, GOLD, BANNER_Y);
       audio.complete();
     } else if (net === 0) {
-      banner(this, 'Push', '', '#ffffff');
+      banner(this, 'Push', '', '#ffffff', BANNER_Y);
     } else {
       audio.invalid();
     }

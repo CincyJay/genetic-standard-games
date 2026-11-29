@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { popIn } from '@tgs/kit';
-import { GOLD, save } from '../services.ts';
+import { DISPLAY_FONT, GOLD, save } from '../services.ts';
 import { VH, VW, text } from './common.ts';
 import { textInput } from './domInput.ts';
 import { askDealer, type DealerTurn } from '../dealerChat.ts';
@@ -143,9 +143,15 @@ const DEALERS: Record<string, DealerInfo> = {
   },
 };
 
+/** The portrait's diameter beside a table's play area; a `hero` dealer is given a larger one. */
+const SMALL = 148;
+/** The top of a hero dealer's wide bubble: below their cards, so a long reply never hides them. */
+const UNDER_TOP = 900;
+
 /**
- * The dealer at a table: portrait with a name plate in the top-left corner and
- * a speech bubble for short reactions. `say` picks a random line for a mood.
+ * The dealer at a table: portrait with a name plate in the top-left corner (or,
+ * as a hero, large behind the middle of the table) and a speech bubble for short
+ * reactions. `say` picks a random line for a mood.
  */
 export class Dealer {
   readonly info: DealerInfo;
@@ -164,13 +170,25 @@ export class Dealer {
   private busy = false;
   private talkBeside = false;
 
-  /** `talkBeside` puts Talk left of the name plate, for tables with bets right under the dealer. */
-  constructor(scene: Phaser.Scene, game: keyof typeof DEALERS, x = 110, y = 310, bubbleLeft = false, talkBeside = false) {
+  /** The portrait's diameter, and whether this is the large centred layout. */
+  private readonly size: number;
+  private readonly hero: boolean;
+  /** Where the name plate sits (its centre). */
+  private readonly plateY: number;
+
+  /**
+   * `talkBeside` puts Talk left of the name plate, for tables with bets right under the dealer.
+   * `hero` is the portrait's diameter in the large layout: plate over its lower edge, Talk to the right.
+   */
+  constructor(scene: Phaser.Scene, game: keyof typeof DEALERS, x = 110, y = 310, bubbleLeft = false, talkBeside = false, hero = 0) {
     this.scene = scene;
     this.info = DEALERS[game]!;
     this.x = x;
     this.y = y;
     this.left = bubbleLeft;
+    this.hero = hero > 0;
+    this.size = hero || SMALL;
+    const size = this.size;
     scene.data.set('dealer', this);
     // a portrait shows when a photo for this dealer is shipped (art/dealers/<name>.png, see BootScene);
     // until then the dealer is a name plate with the speech bubble
@@ -178,10 +196,13 @@ export class Dealer {
     if (photo) {
       const ring = scene.add.graphics().setDepth(20);
       ring.fillStyle(0x000000, 0.5);
-      ring.fillCircle(x + 3, y + 6, 80);
-      ring.lineStyle(5, 0xe9c86a, 1);
-      ring.strokeCircle(x, y, 76);
-      this.portrait = scene.add.image(x, y, this.info.key).setDisplaySize(148, 148).setDepth(21);
+      ring.fillCircle(x + 3, y + 6, size / 2 + 6);
+      if (this.hero) ring.fillStyle(0x000000, 1).fillCircle(x, y, size / 2 + 8);
+      // a hero's gold ring is drawn over the photo's edge
+      const rim = this.hero ? scene.add.graphics().setDepth(21.5) : ring;
+      rim.lineStyle(this.hero ? 10 : 5, 0xe9c86a, 1);
+      rim.strokeCircle(x, y, size / 2 + (this.hero ? 4 : 2));
+      this.portrait = scene.add.image(x, y, this.info.key).setDisplaySize(size, size).setDepth(21);
       this.ring = ring;
       // idle: a slow breath so the dealer feels present
       const base = this.portrait.scale;
@@ -194,17 +215,24 @@ export class Dealer {
     save.update((d) => {
       d.dealerVisits = visits;
     });
-    const py = photo ? y + 92 : y;
-    const plate = scene.add.graphics().setDepth(21);
-    plate.fillStyle(0x0d0b10, 0.88);
-    plate.fillRoundedRect(x - 80, py - 36, 160, 72, 18);
-    plate.lineStyle(3, 0xe9c86a, 0.8);
-    plate.strokeRoundedRect(x - 80, py - 36, 160, 72, 18);
-    text(scene, x, py - 12, 'DEALER', 18, '800', '#a898b0').setDepth(22).setLetterSpacing(3);
-    text(scene, x, py + 12, this.info.name, 28, '900', GOLD).setDepth(22);
+    const py = this.hero ? y + size / 2 - 14 : photo ? y + 92 : y;
+    this.plateY = py;
+    const [pw, ph, pr] = this.hero ? [280, 96, 22] : [160, 72, 18];
+    const plate = scene.add.graphics().setDepth(this.hero ? 22 : 21);
+    plate.fillStyle(0x0d0b10, this.hero ? 0.96 : 0.88);
+    plate.fillRoundedRect(x - pw / 2, py - ph / 2, pw, ph, pr);
+    plate.lineStyle(this.hero ? 4 : 3, 0xe9c86a, 0.8);
+    plate.strokeRoundedRect(x - pw / 2, py - ph / 2, pw, ph, pr);
+    if (this.hero) {
+      text(scene, x, py - 10, this.info.name, 44, '900', GOLD, DISPLAY_FONT).setDepth(22);
+      text(scene, x, py + 28, 'DEALER', 20, '800', '#bda8c0').setDepth(22).setLetterSpacing(6);
+    } else {
+      text(scene, x, py - 12, 'DEALER', 18, '800', '#a898b0').setDepth(22).setLetterSpacing(3);
+      text(scene, x, py + 12, this.info.name, 28, '900', GOLD).setDepth(22);
+    }
     // tap "Talk" to chat with this dealer
-    const tx = talkBeside ? x - 152 : x;
-    const ty = talkBeside ? py : py + 66;
+    const tx = this.hero ? x + 260 : talkBeside ? x - 152 : x;
+    const ty = this.hero ? py - 38 : talkBeside ? py : py + 66;
     this.talkBeside = talkBeside;
     const chip = scene.add.graphics().setDepth(21);
     chip.fillStyle(0x5a1a8a, 0.95);
@@ -258,7 +286,9 @@ export class Dealer {
     else {
       this.say('hello');
       // first time at this table: who the dealer is
-      const t = text(this.scene, this.left ? this.x - (this.talkBeside ? 228 : 92) : this.x + 92, this.y + 70, this.info.style, 22, '700', '#e9d6ee').setOrigin(this.left ? 1 : 0, 0.5).setDepth(23).setStroke('#000000', 4);
+      const tx = this.hero ? this.x : this.left ? this.x - (this.talkBeside ? 228 : 92) : this.x + 92;
+      const ty = this.hero ? this.plateY + 78 : this.y + 70;
+      const t = text(this.scene, tx, ty, this.info.style, 22, '700', '#e9d6ee').setOrigin(this.hero ? 0.5 : this.left ? 1 : 0, 0.5).setDepth(23).setStroke('#000000', 4);
       this.scene.tweens.add({ targets: t, alpha: 0, delay: 3800, duration: 600, onComplete: () => t.destroy() });
     }
   }
@@ -270,21 +300,26 @@ export class Dealer {
     this.bubble?.destroy();
     const t = text(this.scene, 0, 0, msg, 28, '800', '#1a1020');
     // long lines (live replies) wrap so the bubble stays on the screen
-    const room = this.left ? this.x - 92 - 16 : VW - 16 - (this.x + 92);
+    const edge = this.size / 2 + 18;
+    // beside a hero there is little room, so a long reply goes wide across the middle of the felt
+    const under = this.hero && msg.length > 48;
+    const room = under ? VW - 120 : this.left ? this.x - edge - 16 : VW - 16 - (this.x + edge);
     t.setWordWrapWidth(room - 40);
     const w = t.width + 40;
     const h = Math.max(60, t.height + 28);
     // a tall bubble moves down rather than cover the top bar; its tail still points at the dealer
-    const cy = Math.max(this.y, 205 + h / 2);
+    const cy = under ? UNDER_TOP + h / 2 : Math.max(this.y, 205 + h / 2);
     const dy = this.y - cy;
     const g = this.scene.add.graphics();
     g.fillStyle(0x000000, 0.35);
     g.fillRoundedRect(-w / 2 + 3, -h / 2 + 5, w, h, 24);
     g.fillStyle(0xfdf6e6, 1);
     g.fillRoundedRect(-w / 2, -h / 2, w, h, 24);
-    if (this.left) g.fillTriangle(w / 2 - 6, dy + 10, w / 2 + 22, dy + 22, w / 2 - 24, dy - 8);
+    if (under) g.fillTriangle(-18, -h / 2 + 4, 18, -h / 2 + 4, 0, -h / 2 - 22);
+    else if (this.left) g.fillTriangle(w / 2 - 6, dy + 10, w / 2 + 22, dy + 22, w / 2 - 24, dy - 8);
     else g.fillTriangle(-w / 2 + 6, dy + 10, -w / 2 - 22, dy + 22, -w / 2 + 24, dy - 8);
-    const c = this.scene.add.container(this.left ? this.x - 92 - w / 2 : this.x + 92 + w / 2, cy, [g, t]).setDepth(23);
+    const cx = under ? this.x : this.left ? this.x - edge - w / 2 : this.x + edge + w / 2;
+    const c = this.scene.add.container(cx, cy, [g, t]).setDepth(23);
     this.bubble = c;
     popIn(this.scene, c);
     this.scene.tweens.add({ targets: c, alpha: 0, delay: holdMs, duration: 400, onComplete: () => c.destroy() });
@@ -295,11 +330,11 @@ export class Dealer {
     const p = this.portrait;
     if (!p) return;
     this.scene.tweens.killTweensOf(p);
-    const base = 148 / p.width;
+    const base = this.size / p.width;
     p.setScale(base);
     if (mood === 'bigwin' || mood === 'special') {
       this.scene.tweens.add({ targets: p, scale: base * 1.12, y: this.y - 10, duration: 180, yoyo: true, repeat: 1, ease: 'Back.easeOut' });
-      const glow = this.scene.add.image(this.x, this.y, 'fx-glow').setDisplaySize(260, 260).setDepth(19).setBlendMode(Phaser.BlendModes.ADD);
+      const glow = this.scene.add.image(this.x, this.y, 'fx-glow').setDisplaySize(this.size * 1.75, this.size * 1.75).setDepth(19).setBlendMode(Phaser.BlendModes.ADD);
       this.scene.tweens.add({ targets: glow, alpha: 0, duration: 900, onComplete: () => glow.destroy() });
       const e = this.scene.add.particles(this.x, this.y, 'fx-spark', { speed: { min: 80, max: 260 }, lifespan: 700, scale: { start: 0.7, end: 0 }, blendMode: 'ADD', emitting: false }).setDepth(24);
       e.explode(14);

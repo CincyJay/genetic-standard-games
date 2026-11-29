@@ -8,6 +8,8 @@ import { FEATURE_TEXT, machineBg, symKey } from './SlotsScene.ts';
 
 /** Table art: the chip rack and felt above the printed rules (which are unreadable at tile size). */
 const FELT_TOP: [number, number] = [0.07, 0.375];
+/** The blackjack table's edge and the felt above its lettering. */
+const BLACKJACK_BAND: [number, number] = [0.27, 0.48];
 
 export type RoomId = 'slots' | 'poker' | 'tables' | 'cards';
 
@@ -97,7 +99,7 @@ export const ROOMS: Room[] = [
     bg: 'room-tables',
     games: () => [
       {
-        key: 'blackjack', title: 'Blackjack', sub: 'Up to 3 hands · side bets', bg: 'table-blackjack', bgBand: FELT_TOP, unlock: null,
+        key: 'blackjack', title: 'Blackjack', sub: 'Up to 3 hands · side bets', bg: 'table-blackjack', bgBand: BLACKJACK_BAND, unlock: null,
         art: (s, c) => cardsArt(s, c, 'As Kh', true),
       },
       {

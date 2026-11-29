@@ -315,8 +315,8 @@ export function coinShower(scene: Phaser.Scene, x: number, y: number, amount: nu
 }
 
 /** Big centered banner ("BLACKJACK!", "+2,500"). */
-export function banner(scene: Phaser.Scene, line1: string, line2 = '', color = GOLD): void {
-  const c = scene.add.container(VW / 2, 760).setDepth(90);
+export function banner(scene: Phaser.Scene, line1: string, line2 = '', color = GOLD, y = 760): void {
+  const c = scene.add.container(VW / 2, y).setDepth(90);
   const t1 = text(scene, 0, 0, line1, 96, '900', color, DISPLAY_FONT).setStroke('#14071f', 14);
   c.add(t1);
   if (line2) c.add(text(scene, 0, 96, line2, 60, '800', '#ffffff').setStroke('#14071f', 12));

@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const pub = join(root, 'games/casino/public/art');
-const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.html': 'text/html' };
+const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.html': 'text/html', '.woff2': 'font/woff2' };
 const server = createServer(async (req, res) => {
   try {
     const p = join(root, decodeURIComponent(req.url.split('?')[0]));
