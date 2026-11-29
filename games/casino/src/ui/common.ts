@@ -241,6 +241,32 @@ export function coinBar(scene: Phaser.Scene, title: string, onBack?: () => void,
   return refresh;
 }
 
+/** A dashed rounded rectangle centred on (cx, cy): a place on the felt where a card will land. */
+export function dashedRect(g: Phaser.GameObjects.Graphics, cx: number, cy: number, w: number, h: number, r: number): void {
+  const corners: [number, number, number][] = [
+    [cx + w / 2 - r, cy - h / 2 + r, -90],
+    [cx + w / 2 - r, cy + h / 2 - r, 0],
+    [cx - w / 2 + r, cy + h / 2 - r, 90],
+    [cx - w / 2 + r, cy - h / 2 + r, 180],
+  ];
+  const outline = corners.flatMap(([x, y, from]) =>
+    [0, 15, 30, 45, 60, 75, 90].map((a) => {
+      const rad = Phaser.Math.DegToRad(from + a);
+      return new Phaser.Math.Vector2(x + r * Math.cos(rad), y + r * Math.sin(rad));
+    }),
+  );
+  const path = new Phaser.Curves.Path(outline[0]!.x, outline[0]!.y);
+  for (const p of [...outline.slice(1), outline[0]!]) path.lineTo(p.x, p.y);
+  // a whole number of dashes, so the pattern joins up where it starts
+  const length = path.getLength();
+  const count = Math.round(length / 28);
+  const step = length / count;
+  for (let i = 0; i < count; i++) {
+    const dash = [0, 0.2, 0.4, 0.6].map((f) => path.getPoint(((i + f) * step) / length)!);
+    g.strokePoints(dash);
+  }
+}
+
 /** Card sprite at (x, y): face-down by default. */
 export function cardSprite(scene: Phaser.Scene, x: number, y: number, c?: Card): Phaser.GameObjects.Image {
   return scene.add

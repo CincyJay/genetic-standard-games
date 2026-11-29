@@ -173,6 +173,8 @@ export class Dealer {
   /** The portrait's diameter, and whether this is the large centred layout. */
   private readonly size: number;
   private readonly hero: boolean;
+  /** The top of a hero's wide bubble; a table with cards there moves it. */
+  underTop = UNDER_TOP;
   /** Where the name plate sits (its centre). */
   private readonly plateY: number;
 
@@ -308,7 +310,7 @@ export class Dealer {
     const w = t.width + 40;
     const h = Math.max(60, t.height + 28);
     // a tall bubble moves down rather than cover the top bar; its tail still points at the dealer
-    const cy = under ? UNDER_TOP + h / 2 : Math.max(this.y, 205 + h / 2);
+    const cy = under ? this.underTop + h / 2 : Math.max(this.y, 205 + h / 2);
     const dy = this.y - cy;
     const g = this.scene.add.graphics();
     g.fillStyle(0x000000, 0.35);

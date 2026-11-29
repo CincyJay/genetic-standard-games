@@ -4,7 +4,7 @@ import { Dealer } from '../ui/dealer.ts';
 import { BlackjackRound, Shoe, handTotal, type PlayerHand } from '../logic/blackjack.ts';
 import { PAIR_PAYS, SIDE_NAMES, THREE_PAYS, perfectPairs, twentyOnePlusThree } from '../logic/sidebets.ts';
 import { DISPLAY_FONT, GOLD, THEME, analytics, audio, fmt, haptics, player, wallet } from '../services.ts';
-import { CARD_H, CARD_W, VW, backdrop, banner, chipPicker, coinBar, coinShower, dealCard, flipCard, frame, makeButton, minTap, outOfCoins, padHit, text } from '../ui/common.ts';
+import { CARD_H, CARD_W, VW, backdrop, banner, chipPicker, coinBar, coinShower, dashedRect, dealCard, flipCard, frame, makeButton, minTap, outOfCoins, padHit, text } from '../ui/common.ts';
 
 /** Where cards are dealt from: the dealer's right hand. */
 const SHOE = { x: 800, y: 460 };
@@ -24,32 +24,6 @@ const SCALE: Record<number, number> = { 1: 1.15, 2: 0.95, 3: 0.74 };
 /** Radius of the main betting circle and of the side-bet circles, by number of spots. */
 const SPOT_R: Record<number, number> = { 1: 120, 2: 100, 3: 82 };
 const SIDE_R: Record<number, number> = { 1: 62, 2: 54, 3: 40 };
-
-/** A dashed rounded rectangle centred on (cx, cy): a place on the felt where a card will land. */
-function dashedRect(g: Phaser.GameObjects.Graphics, cx: number, cy: number, w: number, h: number, r: number): void {
-  const corners: [number, number, number][] = [
-    [cx + w / 2 - r, cy - h / 2 + r, -90],
-    [cx + w / 2 - r, cy + h / 2 - r, 0],
-    [cx - w / 2 + r, cy + h / 2 - r, 90],
-    [cx - w / 2 + r, cy - h / 2 + r, 180],
-  ];
-  const outline = corners.flatMap(([x, y, from]) =>
-    [0, 15, 30, 45, 60, 75, 90].map((a) => {
-      const rad = Phaser.Math.DegToRad(from + a);
-      return new Phaser.Math.Vector2(x + r * Math.cos(rad), y + r * Math.sin(rad));
-    }),
-  );
-  const path = new Phaser.Curves.Path(outline[0]!.x, outline[0]!.y);
-  for (const p of [...outline.slice(1), outline[0]!]) path.lineTo(p.x, p.y);
-  // a whole number of dashes, so the pattern joins up where it starts
-  const length = path.getLength();
-  const count = Math.round(length / 28);
-  const step = length / count;
-  for (let i = 0; i < count; i++) {
-    const dash = [0, 0.2, 0.4, 0.6].map((f) => path.getPoint(((i + f) * step) / length)!);
-    g.strokePoints(dash);
-  }
-}
 
 export class BlackjackScene extends Phaser.Scene {
   private shoe = new Shoe(6);

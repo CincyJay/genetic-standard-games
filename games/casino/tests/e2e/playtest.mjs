@@ -276,13 +276,14 @@ await back();
 
 step("ultimate texas hold'em");
 await openTile('uth');
-await tap(415, 1390); // Ante (+ Blind)
-await tap(820, 1840); // Deal
+// the buttons move with the screen's height, so the table is driven through its hooks
+await page.evaluate(() => globalThis.__uth.bet('ante', 100));
+await page.evaluate(() => globalThis.__uth.deal());
 await wait(2500);
 await collectLevelUps();
-await tap(190, 1840); // Check
+await page.evaluate(() => globalThis.__uth.act(0)); // Check
 await wait(2000);
-await tap(820, 1840); // Bet 2x
+await page.evaluate(() => globalThis.__uth.act(2)); // Bet 2x
 await wait(3000);
 await shot('10f-uth');
 await page.waitForFunction(() => !globalThis.__uth.busy(), null, { timeout: 60000 });

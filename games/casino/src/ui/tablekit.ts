@@ -31,20 +31,33 @@ export class BetBoard {
   private layer: Phaser.GameObjects.Container;
   private zones: Phaser.GameObjects.Zone[] = [];
   private picker: Phaser.GameObjects.GameObject[] = [];
+  /** Names sit inside the circle, under the chips, rather than above it. */
+  private readonly inside: boolean;
   readonly scene: Phaser.Scene;
   readonly spots: Spot[];
   private readonly onChange: () => void;
 
-  constructor(scene: Phaser.Scene, spots: Spot[], onChange: () => void) {
+  constructor(scene: Phaser.Scene, spots: Spot[], onChange: () => void, inside = false) {
     this.scene = scene;
-    this.spots = spots;
+    this.spots = spots.map((s) => ({ ...s }));
     this.onChange = onChange;
+    this.inside = inside;
     this.layer = scene.add.container(0, 0).setDepth(5);
-    for (const s of spots) {
+    for (const s of this.spots) {
       const z = scene.add.zone(s.x, s.y, s.r * 2.2, s.r * 2.2).setInteractive({ useHandCursor: true }).setDepth(6);
       z.on('pointerup', () => this.add(s.id));
       this.zones.push(z);
     }
+    this.draw();
+  }
+
+  /** Moves and resizes the spots (a table that makes room for cards once the hand is dealt). */
+  place(y: number, radii: number[]): void {
+    this.spots.forEach((s, i) => {
+      s.y = y;
+      s.r = radii[i]!;
+      this.zones[i]!.setPosition(s.x, s.y).setSize(s.r * 2.2, s.r * 2.2);
+    });
     this.draw();
   }
 
@@ -128,7 +141,17 @@ export class BetBoard {
       g.lineStyle(2, 0xe9c86a, 0.4);
       g.strokeCircle(s.x, s.y, s.r - 10);
       this.layer.add(g);
-      if (!amt) {
+      if (amt && this.inside) {
+        const size = s.r * 1.2;
+        stackChips(this.scene, this.layer, s.x, s.y - s.r * 0.1, amt, size);
+        // one chip already shows its value; a stack needs the amount written out
+        const label = TABLE_CHIPS.includes(amt) ? s.label : `${s.label} ${fmt(amt)}`;
+        const t = text(this.scene, s.x, s.y + s.r - 20, label, 24, '900', GOLD);
+        const bg = this.scene.add.graphics();
+        bg.fillStyle(0x000000, 0.75);
+        bg.fillRoundedRect(s.x - t.width / 2 - 14, s.y + s.r - 40, t.width + 28, 40, 20);
+        this.layer.add([bg, t]);
+      } else if (!amt) {
         this.layer.add(text(this.scene, s.x, s.y - (s.r > 70 ? 14 : 8), s.label, s.r > 70 ? 34 : 24, '900', GOLD).setStroke('#000000', 4));
         this.layer.add(text(this.scene, s.x, s.y + (s.r > 70 ? 26 : 18), s.pays, s.r > 70 ? 22 : 18, '700', 'rgba(255,244,220,0.75)'));
       } else {
