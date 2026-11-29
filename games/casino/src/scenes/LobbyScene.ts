@@ -249,8 +249,9 @@ export class LobbyScene extends Phaser.Scene {
       it.icon(ig);
       c.add(ig);
       if (it.label === 'Profile') c.add(this.add.image(cx, y + 76, 'av-you').setDisplaySize(96, 96));
-      const sub = text(this, cx, y + 184, it.sub, it.wide ? 36 : 28, '800', it.hot ? '#ffe14a' : '#cbb6d6');
-      c.add([text(this, cx, y + 142, it.label, it.wide ? 32 : 26, '800', '#ffffff'), sub]);
+      // the wide button's text sits a little higher so it clears the button's edge, even mid-pulse
+      const sub = text(this, cx, y + (it.wide ? 173 : 184), it.sub, it.wide ? 32 : 28, '800', it.hot ? '#ffe14a' : '#cbb6d6');
+      c.add([text(this, cx, y + (it.wide ? 136 : 142), it.label, it.wide ? 30 : 26, '800', '#ffffff'), sub]);
       if (it.hot) this.tweens.add({ targets: sub, scale: 1.08, duration: 520, yoyo: true, repeat: -1 });
       if (it.wide) this.bonusSub = sub;
       if (it.badge) {

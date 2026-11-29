@@ -51,7 +51,8 @@ export class RouletteScene extends Phaser.Scene {
     const h = VH;
     frame(this);
     backdrop(this, 'table-roulette');
-    this.dealer = new Dealer(this, 'roulette', 975, 250, true);
+    // Talk sits beside the name plate: below it, it covered the 1–18 bet
+    this.dealer = new Dealer(this, 'roulette', 975, 250, true, true);
     this.time.delayedCall(800, () => this.dealer.greet());
     this.bets = new Map();
     this.history = [];

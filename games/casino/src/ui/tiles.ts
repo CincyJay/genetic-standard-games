@@ -23,7 +23,13 @@ export interface Tile {
   art: (scene: Phaser.Scene, c: Phaser.GameObjects.Container, w: number, h: number) => void;
 }
 
-/** A crop of a backdrop, sized to the tile: a full-width band around 36% down, or the given band. */
+/** Room art has its name on a lit sign above this fraction of its height. */
+const BELOW_SIGN = 0.49;
+
+/**
+ * A crop of a backdrop, sized to the tile: a full-width band around 36% down, or the given band.
+ * Room art is cropped from below its sign, which would otherwise show through behind the title.
+ */
 export function tileBg(scene: Phaser.Scene, key: string, w: number, h: number, band?: [number, number]): Phaser.GameObjects.Image {
   const fk = `tile-${key}-${w}x${h}${band ? `-${band.join('-')}` : ''}`;
   const tex = scene.textures.get(key);
@@ -33,6 +39,12 @@ export function tileBg(scene: Phaser.Scene, key: string, w: number, h: number, b
       const ch = (band[1] - band[0]) * src.height;
       const cw = Math.min(src.width, (ch * w) / h);
       tex.add(fk, 0, (src.width - cw) / 2, band[0] * src.height, cw, ch);
+    } else if (key.startsWith('room-') || key === 'bg-floor') {
+      // bg-floor is the slots room, darkened (BootScene)
+      const top = BELOW_SIGN * src.height;
+      const ch = Math.min(src.height - top, (src.width * h) / w);
+      const cw = (ch * w) / h;
+      tex.add(fk, 0, (src.width - cw) / 2, top, cw, ch);
     } else {
       const ch = Math.min(src.height, (src.width * h) / w);
       tex.add(fk, 0, 0, Math.max(0, src.height * 0.36 - ch / 2), src.width, ch);

@@ -74,9 +74,10 @@ export function frame(scene: Phaser.Scene): { left: number; right: number; top: 
 
 /**
  * Full-screen background that always covers the screen (uniform scale, centered).
- * With `crop`, only the part behind world rows y0..y1 is drawn (used to mask slot reels).
+ * With `crop`, only the part behind world rows y0..y1 is drawn (used to mask slot reels),
+ * and only columns x0..x1 when those are given.
  */
-export function backdrop(scene: Phaser.Scene, key: string, crop?: { y0: number; y1: number }): Phaser.GameObjects.Image {
+export function backdrop(scene: Phaser.Scene, key: string, crop?: { y0: number; y1: number; x0?: number; x1?: number }): Phaser.GameObjects.Image {
   const W = scene.scale.width;
   const H = scene.scale.height;
   // always the full image ('__BASE'): adding a cropped frame elsewhere changes the texture's default frame
@@ -88,7 +89,11 @@ export function backdrop(scene: Phaser.Scene, key: string, crop?: { y0: number; 
     const offY = (H - img.height * s) / 2;
     const ty0 = Math.max(0, (crop.y0 + ey - offY) / s);
     const ty1 = Math.min(img.height, (crop.y1 + ey - offY) / s);
-    img.setCrop(0, ty0, img.width, Math.max(0, ty1 - ty0));
+    const ex = (W - VW) / 2;
+    const offX = (W - img.width * s) / 2;
+    const tx0 = crop.x0 === undefined ? 0 : Math.max(0, (crop.x0 + ex - offX) / s);
+    const tx1 = crop.x1 === undefined ? img.width : Math.min(img.width, (crop.x1 + ex - offX) / s);
+    img.setCrop(tx0, ty0, Math.max(0, tx1 - tx0), Math.max(0, ty1 - ty0));
   }
   return img;
 }

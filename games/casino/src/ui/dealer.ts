@@ -162,8 +162,10 @@ export class Dealer {
   private readonly talk: DealerTurn[] = [];
   private chatInput: HTMLInputElement | null = null;
   private busy = false;
+  private talkBeside = false;
 
-  constructor(scene: Phaser.Scene, game: keyof typeof DEALERS, x = 110, y = 310, bubbleLeft = false) {
+  /** `talkBeside` puts Talk left of the name plate, for tables with bets right under the dealer. */
+  constructor(scene: Phaser.Scene, game: keyof typeof DEALERS, x = 110, y = 310, bubbleLeft = false, talkBeside = false) {
     this.scene = scene;
     this.info = DEALERS[game]!;
     this.x = x;
@@ -201,13 +203,16 @@ export class Dealer {
     text(scene, x, py - 12, 'DEALER', 18, '800', '#a898b0').setDepth(22).setLetterSpacing(3);
     text(scene, x, py + 12, this.info.name, 28, '900', GOLD).setDepth(22);
     // tap "Talk" to chat with this dealer
+    const tx = talkBeside ? x - 152 : x;
+    const ty = talkBeside ? py : py + 66;
+    this.talkBeside = talkBeside;
     const chip = scene.add.graphics().setDepth(21);
     chip.fillStyle(0x5a1a8a, 0.95);
-    chip.fillRoundedRect(x - 60, py + 44, 120, 44, 22);
+    chip.fillRoundedRect(tx - 60, ty - 22, 120, 44, 22);
     chip.lineStyle(2, 0xe9c86a, 0.9);
-    chip.strokeRoundedRect(x - 60, py + 44, 120, 44, 22);
-    text(scene, x, py + 66, 'Talk', 26, '800', '#ffffff').setDepth(22);
-    scene.add.zone(x, py + 66, 140, 64).setDepth(24).setInteractive({ useHandCursor: true }).on('pointerup', () => this.toggleChat());
+    chip.strokeRoundedRect(tx - 60, ty - 22, 120, 44, 22);
+    text(scene, tx, ty, 'Talk', 26, '800', '#ffffff').setDepth(22);
+    scene.add.zone(tx, ty, 140, 64).setDepth(24).setInteractive({ useHandCursor: true }).on('pointerup', () => this.toggleChat());
     scene.events.once('shutdown', () => this.closeChat());
   }
 
@@ -253,7 +258,7 @@ export class Dealer {
     else {
       this.say('hello');
       // first time at this table: who the dealer is
-      const t = text(this.scene, this.left ? this.x - 92 : this.x + 92, this.y + 70, this.info.style, 22, '700', '#e9d6ee').setOrigin(this.left ? 1 : 0, 0.5).setDepth(23).setStroke('#000000', 4);
+      const t = text(this.scene, this.left ? this.x - (this.talkBeside ? 228 : 92) : this.x + 92, this.y + 70, this.info.style, 22, '700', '#e9d6ee').setOrigin(this.left ? 1 : 0, 0.5).setDepth(23).setStroke('#000000', 4);
       this.scene.tweens.add({ targets: t, alpha: 0, delay: 3800, duration: 600, onComplete: () => t.destroy() });
     }
   }

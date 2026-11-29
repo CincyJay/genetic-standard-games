@@ -191,7 +191,7 @@ export class SlotsScene extends Phaser.Scene {
     });
 
     this.winText = text(this, w / 2, this.lay.win, '', 56, '900', GOLD, DISPLAY_FONT).setStroke('#14071f', 12).setDepth(23);
-    this.fsText = text(this, w / 2, LADDER_Y - 36, featureText(this.m), 24, '800', '#ffffff').setStroke('#000000', 6).setDepth(24).setWordWrapWidth(860).setAlign('center');
+    this.fsText = text(this, w / 2, LADDER_Y - 28, featureText(this.m), 24, '800', '#ffffff').setOrigin(0.5, 1).setStroke('#000000', 6).setDepth(24).setWordWrapWidth(860).setAlign('center');
     this.console();
     this.updateBet();
     this.autoBtn = this.pressButton(170, this.lay.row2, 'btn-auto', 200, 84, () => this.toggleAuto());
@@ -350,12 +350,8 @@ export class SlotsScene extends Phaser.Scene {
     const bx1 = CAB.x1 - 34;
     const by0 = CAB.y0 + 34;
     const by1 = LADDER_Y - 14;
-    backdrop(this, t.art, { y0: by0, y1: by1 }).setDepth(22);
+    backdrop(this, t.art, { x0: bx0, x1: bx1, y0: by0, y1: by1 }).setDepth(22);
     const g = this.add.graphics().setDepth(22);
-    // trim the art to the box: cover the strips beside it with the cabinet body
-    g.fillStyle(0x1f1928, 1);
-    g.fillRect(CAB.x0 - 40, by0 - 2, bx0 - CAB.x0 + 40, by1 - by0 + 4);
-    g.fillRect(bx1, by0 - 2, CAB.x1 - bx1 + 40, by1 - by0 + 4);
     // soft vignette so the logo pops, then a chrome frame with neon lining
     g.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0, 0, 0.6, 0.6);
     g.fillRect(bx0, by0 + (by1 - by0) * 0.45, bx1 - bx0, (by1 - by0) * 0.55);
@@ -374,7 +370,8 @@ export class SlotsScene extends Phaser.Scene {
       g.fillPath();
     };
     void corner;
-    const logo = this.add.image(VW / 2, by1 - 112, `logo-${this.m.id}`).setDisplaySize(760, 137).setDepth(23);
+    // high enough to leave the feature line its own space along the box's bottom
+    const logo = this.add.image(VW / 2, by1 - 128, `logo-${this.m.id}`).setDisplaySize(760, 137).setDepth(23);
     this.tweens.add({ targets: logo, scale: logo.scale * 1.03, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.crown(VW / 2, CAB.y0 + 8);
   }
