@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '@tgs/kit/rng';
 import {
-  DEEP_BLUE, GOLD_RUSH, LINES, LUCKY_WHEEL, luckyWheelEV, rollWildReels, spinLuckyWheel, LUCKY_LANTERNS, LUCKY_SEVENS, MACHINES, PHARAOH, bonusEV, evaluate, holdSpinRespin, holdSpinStart, holdSpinTotal, pickBoard, playHoldSpin,
+  DEEP_BLUE, GOLD_RUSH, LINES, LUCKY_WHEEL, luckyWheelEV, rollWildReels, spinLuckyWheel, LUCKY_LANTERNS, LUCKY_SEVENS, MACHINES, PHARAOH, bonusEV, evaluate, holdSpinRespin, holdSpinStart, holdSpinTotal, pickBoard, playHoldSpin, playTomb, tombBoard, tombEV, TOMB_SPOTS,
   simulateRtp, strips, type Grid, type Machine,
   ROWS, HIGH_LIMIT, DIAMOND_EMPIRE, THUNDER_PEAK, TIGERS_TREASURE, MAX_TOTAL_BET, freeSpinMult, lineBetsOf,
 } from '../src/logic/slots.ts';
@@ -73,9 +73,29 @@ describe('slot engine', () => {
   });
 
   it('pick bonus deals every prize once', () => {
-    const b = pickBoard(PHARAOH, createRng(5));
-    expect([...b].sort((a, c) => a - c)).toEqual([...PHARAOH.pickPrizes!].sort((a, c) => a - c));
+    const b = pickBoard(TIGERS_TREASURE, createRng(5));
+    expect([...b].sort((a, c) => a - c)).toEqual([...TIGERS_TREASURE.pickPrizes!].sort((a, c) => a - c));
+  });
+
+  it("Pharaoh's tomb: every chamber holds its prizes, key and mummies, and pays about 26x on average", () => {
+    const board = tombBoard(PHARAOH, createRng(5));
+    PHARAOH.tomb!.forEach((c, i) => {
+      const tiles = board[i]!;
+      // every item has a sarcophagus to sit in
+      expect(tiles.length).toBe(TOMB_SPOTS);
+      expect(tiles.filter((t) => t.kind === 'key').length).toBe(c.key ? 1 : 0);
+      expect(tiles.filter((t) => t.kind === 'mummy').length).toBe(c.mummies);
+      expect(tiles.flatMap((t) => (t.kind === 'coins' ? [t.mult] : [])).sort((a, b) => a - b)).toEqual([...c.prizes].sort((a, b) => a - b));
+    });
+    // the entrance hall has no mummy: every tomb reaches the treasury
+    expect(playTomb(board).chambers).toBeGreaterThanOrEqual(2);
     expect(bonusEV(PHARAOH)).toBeCloseTo(26, 0);
+    // the exact average matches playing many tombs
+    const rng = createRng(11);
+    let sum = 0;
+    const n = 60_000;
+    for (let i = 0; i < n; i++) sum += playTomb(tombBoard(PHARAOH, rng)).mult;
+    expect(sum / n).toBeCloseTo(tombEV(PHARAOH), 0);
   });
 
   it('every machine returns about 95% over the long run', () => {

@@ -4,7 +4,7 @@ import { fmt } from '../services.ts';
 import type { UnlockId } from '../logic/progression.ts';
 import { VW, backdrop, coinBar, frame, text } from '../ui/common.ts';
 import { cardsArt, gameTile, reelArt, wheelArt, type Tile } from '../ui/tiles.ts';
-import { FEATURE_TEXT, machineBg, symKey } from './SlotsScene.ts';
+import { featureText, machineBg, symKey } from './SlotsScene.ts';
 
 /** A lounge table's far edge and the felt above its lettering, which would show behind the tile's title. */
 const LOUNGE_BAND: [number, number] = [0.27, 0.43];
@@ -41,7 +41,7 @@ export function slotTile(m: Machine): Tile {
   return {
     key: 'slots',
     title: m.name,
-    sub: m.lineBets ? `${fmt(m.lineBets[0]!)} – ${fmt(m.lineBets[m.lineBets.length - 1]!)} per line · ${LINES.length} lines` : FEATURE_TEXT[m.feature],
+    sub: m.lineBets ? `${fmt(m.lineBets[0]!)} – ${fmt(m.lineBets[m.lineBets.length - 1]!)} per line · ${LINES.length} lines` : featureText(m),
     bg: machineBg(m),
     unlock: SLOT_UNLOCK[m.id] ?? null,
     ribbon: RIBBON[m.id],

@@ -17,8 +17,10 @@
       import { renderRoom } from './rooms.js';
       import { UI } from './ui.js';
       import { renderWorld } from './worlds.js';
-      import { loadTableFont, renderBaccaratTable, renderBlackjackTable, renderRouletteTable, renderThreeCardTable, renderUthTable, renderWarTable } from './loungeTable.js';
-      import { CHIP_COLORS, ball, chip, dealerButton, die, pill, renderCabinet, renderCardTable, renderTable, renderTopDown, ring, rouletteBowl, rouletteRotor, seriesLogo, trophy } from './poker.js';
+      import { loadTableFont, renderBaccaratTable, renderBlackjackTable, renderCrapsTable, renderRouletteTable, renderThreeCardTable, renderUthTable, renderWarTable } from './loungeTable.js';
+      import { CHIP_COLORS, ball, chip, dealerButton, die, pill, renderCabinet, renderTable, renderTopDown, ring, rouletteBowl, rouletteRotor, seriesLogo, trophy } from './poker.js';
+      import { deathMask, renderTomb } from './tomb.js';
+      import { renderWins } from './wins.js';
       await loadFonts();
       await loadTableFont();
       setupRenderer(320, 320);
@@ -53,16 +55,13 @@
       };
       globalThis.renderTables = () => {
         const out = {};
-        const T = {
-          craps: { felt: '#0f5a3a', railY: 1560, prints: [] },
-        };
-        for (const [k, cfg] of Object.entries(T)) out[`table-${k}.jpg`] = renderCardTable(cfg);
         out['table-blackjack.jpg'] = renderBlackjackTable();
         out['table-uth.jpg'] = renderUthTable();
         out['table-baccarat.jpg'] = renderBaccaratTable();
         out['table-threecard.jpg'] = renderThreeCardTable();
         out['table-war.jpg'] = renderWarTable();
         out['table-roulette.jpg'] = renderRouletteTable();
+        out['table-craps.jpg'] = renderCrapsTable();
         out['cabinet-videopoker.jpg'] = renderCabinet();
         out['ui/roulette-rotor.png'] = renderTopDown(rouletteRotor(920).grp, 920);
         out['ui/roulette-bowl.png'] = renderTopDown(rouletteBowl(920).grp, 1080);
@@ -70,6 +69,13 @@
         out['ui/ball.png'] = snapshot(ball(), { size: 64, pad: 0.02, tilt: [0, 0], fov: 20 });
         return out;
       };
+      globalThis.renderTomb = () => renderTomb(SETS.pharaoh.ankh);
+      globalThis.renderWins = () => renderWins();
+      // the Pharaoh's gold death mask: the tomb bonus prize and the Pharaoh's Gold reel symbol
+      globalThis.renderMask = () => ({
+        'pharaoh/mask.png': snapshot(deathMask(), { width: 440, height: 520, pad: 0.04, tilt: [0.08, -0.25], fov: 22 }),
+        'slots/pharaoh/mask.png': snapshot(deathMask(), { size: 320, pad: 0.08, tilt: [0.08, -0.25] }),
+      });
       globalThis.ready = true;
     </script>
   </body>

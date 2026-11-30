@@ -28,6 +28,21 @@ export interface HoldSpinConfig {
   grand: number;
 }
 
+/** Sarcophagi in a tomb chamber (two rows of three): a chamber's prizes, key and mummies fill them. */
+export const TOMB_SPOTS = 6;
+
+/**
+ * One room of the tomb bonus. The player opens sarcophagi one at a time: each
+ * holds coins (a multiple of the total bet), the key down to the next chamber,
+ * or a mummy, which ends the bonus. The last chamber has no key.
+ */
+export interface TombChamber {
+  name: string;
+  prizes: number[];
+  key: boolean;
+  mummies: number;
+}
+
 export interface Machine {
   id: string;
   name: string;
@@ -60,6 +75,8 @@ export interface Machine {
   freeSpinRamp?: number;
   /** Every wild in a winning line multiplies it by this (capped at WILD_MULT_CAP). */
   wildMultiplier?: number;
+  /** Pick bonus played as a tomb: chambers opened one after another (replaces pickPrizes). */
+  tomb?: TombChamber[];
   /** Pick bonus: how many tiles the player opens (default 3). */
   picks?: number;
   /** Return the pays are tuned to (default 95%). */
@@ -144,7 +161,12 @@ export const PHARAOH: Machine = {
   },
   scatterPays: [2, 10, 50],
   feature: 'pick',
-  pickPrizes: [2, 3, 4, 5, 6, 8, 10, 15, 25],
+  tomb: [
+    { name: 'Entrance Hall', prizes: [1, 1, 1, 2, 3], key: true, mummies: 0 },
+    { name: 'Treasury', prizes: [3, 5, 7, 10], key: true, mummies: 1 },
+    { name: 'Burial Chamber', prizes: [4, 6, 8, 12, 25], key: false, mummies: 1 },
+  ],
+  blurb: 'Tomb pick bonus · up to 25×',
 };
 
 export const DEEP_BLUE: Machine = {
@@ -547,6 +569,57 @@ export function spinBonusWheel(m: Machine, rnd: Random = secureRandom): number {
   return w.length - 1;
 }
 
+// ------------------------------------------------------------------ tomb bonus
+export type TombTile = { kind: 'coins'; mult: number } | { kind: 'key' } | { kind: 'mummy' };
+
+/** Each chamber's sarcophagi, shuffled. Where the player taps doesn't change the odds. */
+export function tombBoard(m: Machine, rnd: Random = secureRandom): TombTile[][] {
+  return m.tomb!.map((c) => {
+    const tiles: TombTile[] = [
+      ...c.prizes.map((mult): TombTile => ({ kind: 'coins', mult })),
+      ...(c.key ? [{ kind: 'key' } as TombTile] : []),
+      ...Array.from({ length: c.mummies }, (): TombTile => ({ kind: 'mummy' })),
+    ];
+    for (let i = tiles.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [tiles[i], tiles[j]] = [tiles[j]!, tiles[i]!];
+    }
+    return tiles;
+  });
+}
+
+/**
+ * Expected tomb win, in multiples of the total bet. In a chamber with `s` tiles that
+ * end it (key and mummies), each prize is found before all of them 1 time in s + 1,
+ * and the key comes first 1 time in s.
+ */
+export function tombEV(m: Machine): number {
+  let reach = 1;
+  let ev = 0;
+  for (const c of m.tomb!) {
+    const stops = (c.key ? 1 : 0) + c.mummies;
+    const sum = c.prizes.reduce((a, b) => a + b, 0);
+    ev += reach * (stops ? sum / (stops + 1) : sum);
+    if (!c.key) break;
+    reach *= 1 / stops;
+  }
+  return ev;
+}
+
+/** Plays a tomb bonus to the end, opening tiles in order (for tests). */
+export function playTomb(board: TombTile[][]): { mult: number; chambers: number } {
+  let mult = 0;
+  for (let c = 0; c < board.length; c++) {
+    for (const t of board[c]!) {
+      if (t.kind === 'coins') mult += t.mult;
+      else if (t.kind === 'mummy') return { mult, chambers: c + 1 };
+      else break;
+    }
+    if (!board[c]!.some((t) => t.kind === 'key')) return { mult, chambers: c + 1 };
+  }
+  return { mult, chambers: board.length };
+}
+
 // ------------------------------------------------------------------ hold & spin
 /** Cells are indexed reel * ROWS + row. */
 export type LanternBoard = (Lantern | null)[];
@@ -602,6 +675,7 @@ export function playHoldSpin(m: Machine, grid: Grid, rnd: Random = secureRandom)
 
 /** Expected value of a bonus game, in multiples of total bet. */
 export function bonusEV(m: Machine): number {
+  if (m.feature === 'pick' && m.tomb) return tombEV(m);
   if (m.feature === 'pick') {
     const p = m.pickPrizes!;
     return ((m.picks ?? 3) * p.reduce((a, b) => a + b, 0)) / p.length;
