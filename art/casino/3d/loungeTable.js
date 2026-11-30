@@ -67,7 +67,19 @@ const WAR = cardTable(['#46164e', '#220b28', '#09040c'], ['#6a2186', '#47125c', 
 // the roulette layout covers more of the table, so its felt starts higher and has no printing
 const ROULETTE = { ...UTH, lounge: ['#4a1424', '#220912', '#0a0306'], felt: ['#13805a', '#0a5a42', '#042e24'], top: 700, topCurve: 520, prints: [] };
 
+// craps: the felt reaches up beside the dealer, where the dice land against the back wall
+const CRAPS = {
+  ...UTH,
+  lounge: ['#4a3012', '#23160a', '#0a0603'],
+  lamps: [[80, 300, 64], [200, 200, 30], [990, 280, 56], [880, 190, 30], [1040, 420, 24], [320, 150, 20], [760, 150, 18]],
+  felt: ['#1c8a4c', '#0f5f34', '#052a16'],
+  top: 600,
+  topCurve: 380,
+  prints: [],
+};
+
 export const renderRouletteTable = () => render(ROULETTE);
+export const renderCrapsTable = () => render(CRAPS);
 export const renderBaccaratTable = () => render(BACCARAT);
 export const renderThreeCardTable = () => render(THREECARD);
 export const renderWarTable = () => render(WAR);

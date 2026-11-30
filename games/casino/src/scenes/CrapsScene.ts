@@ -4,6 +4,7 @@ import { secureRandom } from '../logic/cards.ts';
 import { DISPLAY_FONT, GOLD, THEME, audio, fmt, haptics, player, wallet } from '../services.ts';
 import { VW, backdrop, banner, chipPicker, coinBar, coinShower, frame, makeButton, outOfCoins, text } from '../ui/common.ts';
 import { Dealer } from '../ui/dealer.ts';
+import { PURPLE_BUTTON, extraHeight, heroDealer } from '../ui/lounge.ts';
 import { SPOT_MAX, TABLE_CHIPS, stackChips } from '../ui/tablekit.ts';
 
 interface Area {
@@ -12,26 +13,42 @@ interface Area {
   y: number;
   w: number;
   h: number;
-  label: string;
-  color?: number;
-  big?: boolean;
+  /** Where its chips stack, from the area's top-left. */
+  chip: [number, number];
 }
 
+const L = 40; // the layout's left edge
+const R = 1040; // and right
 const POINT_LABEL: Record<number, string> = { 4: '4', 5: '5', 6: 'SIX', 8: '8', 9: 'NINE', 10: '10' };
-const AREAS: Area[] = [
-  ...POINTS.map((n, i): Area => ({ id: `place${n}` as CrapsBet, x: 60 + i * 160, y: 430, w: 160, h: 150, label: POINT_LABEL[n]!, big: true })),
-  { id: 'hard6', x: 60, y: 610, w: 235, h: 120, label: 'HARD 6' },
-  { id: 'hard8', x: 305, y: 610, w: 235, h: 120, label: 'HARD 8' },
-  { id: 'hard4', x: 60, y: 740, w: 235, h: 120, label: 'HARD 4' },
-  { id: 'hard10', x: 305, y: 740, w: 235, h: 120, label: 'HARD 10' },
-  { id: 'any7', x: 560, y: 610, w: 460, h: 83, label: 'ANY SEVEN', color: 0xc8102e },
-  { id: 'anyCraps', x: 560, y: 693, w: 460, h: 83, label: 'ANY CRAPS' },
-  { id: 'yo', x: 560, y: 776, w: 460, h: 84, label: 'YO · ELEVEN' },
-  { id: 'field', x: 60, y: 890, w: 960, h: 120, label: 'FIELD   2 · 3 · 4 · 9 · 10 · 11 · 12' },
-  { id: 'dontPass', x: 60, y: 1030, w: 960, h: 90, label: "DON'T PASS BAR" },
-  { id: 'pass', x: 60, y: 1140, w: 960, h: 140, label: 'PASS LINE', big: true },
-  { id: 'passOdds', x: 340, y: 1300, w: 400, h: 110, label: 'PASS ODDS' },
+const PLACE_W = (R - L) / 6;
+/** The row where the dice come to rest against the back wall, beside the dealer. */
+const DICE_Y = 452;
+const FIELD_NUMBERS = [2, 3, 4, 9, 10, 11, 12];
+const HARD: [CrapsBet, number, number, number][] = [
+  ['hard6', 3, L, 670],
+  ['hard8', 4, L + 250, 670],
+  ['hard4', 2, L, 795],
+  ['hard10', 5, L + 250, 795],
 ];
+const PROPS: [CrapsBet, string, number, number[]][] = [
+  ['any7', 'ANY SEVEN', 670, []],
+  ['anyCraps', 'ANY CRAPS', 750, [1, 1]],
+  ['yo', 'YO \u00b7 ELEVEN', 830, [5, 6]],
+];
+const PROP_X = L + 510;
+const PROP_W = R - PROP_X;
+const AREAS: Area[] = [
+  ...POINTS.map((n, i): Area => ({ id: `place${n}` as CrapsBet, x: L + i * PLACE_W, y: 500, w: PLACE_W, h: 150, chip: [PLACE_W / 2, 116] })),
+  ...HARD.map(([id, , x, y]): Area => ({ id, x, y, w: 240, h: 115, chip: [66, 52] })),
+  ...PROPS.map(([id, , y]): Area => ({ id, x: PROP_X, y, w: PROP_W, h: 80, chip: [PROP_W - 56, 34] })),
+  { id: 'field', x: L, y: 930, w: R - L, h: 140, chip: [R - L - 90, 70] },
+  { id: 'dontPass', x: L, y: 1090, w: R - L, h: 82, chip: [R - L - 90, 38] },
+  { id: 'pass', x: L, y: 1192, w: R - L, h: 150, chip: [R - L - 90, 72] },
+  { id: 'passOdds', x: 290, y: 1362, w: 500, h: 100, chip: [500 - 70, 46] },
+];
+const GOLD_LINE = 0xe9c86a;
+const CREAM = '#fdf3dc';
+const PAYS = 'rgba(253,243,220,0.72)';
 
 /** Craps: pass line and odds, don't pass, field, place bets, hardways and props. */
 export class CrapsScene extends Phaser.Scene {
@@ -51,32 +68,21 @@ export class CrapsScene extends Phaser.Scene {
     super('craps');
   }
 
+  private rollLabel!: Phaser.GameObjects.Text;
+
   create(): void {
     frame(this);
     backdrop(this, 'table-craps');
     this.refresh = coinBar(this, 'Craps', () => {
       if (!this.rolling) this.scene.start('room', { room: 'tables' });
     }, 'craps');
-    this.dealer = new Dealer(this, 'craps', 240, 262, false, true);
-    this.time.delayedCall(600, () => this.dealer.greet());
+    this.dealer = heroDealer(this, 'craps', DICE_Y - 40, 372, 290);
     this.rolling = false;
     this.dice = [];
-    // printed layout
-    const g = this.add.graphics().setDepth(1);
-    for (const a of AREAS) {
-      g.fillStyle(a.color ?? 0x000000, a.color ? 0.3 : 0.14);
-      g.fillRoundedRect(a.x + 4, a.y + 4, a.w - 8, a.h - 8, 12);
-      g.lineStyle(4, 0xf4ecd8, 0.85);
-      g.strokeRoundedRect(a.x + 4, a.y + 4, a.w - 8, a.h - 8, 12);
-      const ty = a.y + a.h / 2 - (a.big ? 18 : 10);
-      text(this, a.x + a.w / 2, ty, a.label, a.big ? (a.id === 'pass' ? 60 : 50) : a.id === 'field' ? 34 : 30, '900', a.color ? '#ffe0e4' : '#fdf6e6', DISPLAY_FONT).setDepth(2);
-      text(this, a.x + a.w / 2, ty + (a.big ? 46 : 32), PAYS_TEXT[a.id], 20, '700', 'rgba(253,246,230,0.7)').setDepth(2);
-      const z = this.add.zone(a.x + a.w / 2, a.y + a.h / 2, a.w, a.h).setInteractive({ useHandCursor: true }).setDepth(3);
-      z.on('pointerup', () => this.place(a.id));
-    }
+    this.drawLayout();
     this.layer = this.add.container(0, 0).setDepth(5);
     this.puck = this.add.container(0, 0).setDepth(6);
-    this.callText = text(this, VW / 2, 1460, 'Come-out roll · bet the Pass Line', 34, '900', '#ffffff').setDepth(8).setStroke('#000000', 6);
+    this.callText = text(this, VW / 2, 1508, 'Come-out roll \u00b7 bet the Pass Line', 34, '900', '#ffffff').setDepth(8).setStroke('#06240f', 7);
     this.controls = [];
     this.drawControls();
     this.drawBets();
@@ -89,12 +95,90 @@ export class CrapsScene extends Phaser.Scene {
     };
   }
 
+  /** The printed felt: gold-lined places, the one-roll bets in a red box, dice where a bet needs them. */
+  private drawLayout(): void {
+    const g = this.add.graphics().setDepth(1);
+    const box = (x: number, y: number, w: number, h: number, alpha = 0.14): void => {
+      g.fillStyle(0x000000, alpha).fillRoundedRect(x + 4, y + 4, w - 8, h - 8, 10);
+      g.lineStyle(3, GOLD_LINE, 0.8).strokeRoundedRect(x + 4, y + 4, w - 8, h - 8, 10);
+    };
+    const label = (x: number, y: number, s: string, size: number, color = CREAM): Phaser.GameObjects.Text =>
+      text(this, x, y, s, size, '900', color, DISPLAY_FONT).setDepth(2);
+    const pays = (x: number, y: number, id: CrapsBet): Phaser.GameObjects.Text => text(this, x, y, PAYS_TEXT[id], 20, '700', PAYS).setDepth(2);
+    // flat white dice, printed on the felt
+    const PIPS: Record<number, [number, number][]> = {
+      1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
+      5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]],
+    };
+    const dice = (x: number, y: number, faces: number[], size: number): void =>
+      faces.forEach((f, i) => {
+        const cx = x + (i - (faces.length - 1) / 2) * (size + 6);
+        g.fillStyle(0x000000, 0.3).fillRoundedRect(cx - size / 2 + 2, y - size / 2 + 3, size, size, size * 0.2);
+        g.fillStyle(0xfbf7ee, 1).fillRoundedRect(cx - size / 2, y - size / 2, size, size, size * 0.2);
+        g.fillStyle(0x1d1d22, 1);
+        for (const [px, py] of PIPS[f]!) g.fillCircle(cx + px * size * 0.27, y + py * size * 0.27, size * 0.09);
+      });
+
+    // place numbers
+    POINTS.forEach((n, i) => {
+      const x = L + i * PLACE_W;
+      box(x, 500, PLACE_W, 150);
+      label(x + PLACE_W / 2, 552, POINT_LABEL[n]!, n === 6 || n === 9 ? 44 : 58);
+      pays(x + PLACE_W / 2, 596, `place${n}` as CrapsBet);
+    });
+    // hardways: the pair that makes each one
+    for (const [id, half, x, y] of HARD) {
+      box(x, y, 240, 115);
+      dice(x + 64, y + 57, [half, half], 42);
+      label(x + 170, y + 44, `HARD ${half * 2}`, 26);
+      pays(x + 170, y + 78, id);
+    }
+    // one-roll bets in the red-lined box, as at the centre of a real table
+    g.fillStyle(0x7a0a1c, 0.35).fillRoundedRect(PROP_X, 670, PROP_W, 240, 14);
+    g.lineStyle(5, 0xd4364e, 0.95).strokeRoundedRect(PROP_X, 670, PROP_W, 240, 14);
+    for (const [id, name, y, faces] of PROPS) {
+      if (y > 670) g.lineStyle(2, 0xf4b0bc, 0.55).lineBetween(PROP_X + 16, y, PROP_X + PROP_W - 16, y);
+      label(PROP_X + 30, y + 30, name, 28, id === 'any7' ? '#ffd2da' : CREAM).setOrigin(0, 0.5);
+      text(this, PROP_X + 30, y + 60, PAYS_TEXT[id], 20, '700', PAYS).setOrigin(0, 0.5).setDepth(2);
+      if (faces.length) dice(PROP_X + 300, y + 40, faces, 34);
+    }
+    // the field, with the 2 and 12 circled because they pay more
+    box(L, 930, R - L, 140);
+    label(L + 40, 966, 'FIELD', 34, '#ffe9a8').setOrigin(0, 0.5);
+    text(this, L + 160, 966, PAYS_TEXT.field, 22, '700', PAYS).setOrigin(0, 0.5).setDepth(2);
+    const step = (R - L - 240) / (FIELD_NUMBERS.length - 1);
+    FIELD_NUMBERS.forEach((n, i) => {
+      const x = L + 70 + i * step;
+      if (n === 2 || n === 12) g.lineStyle(3, GOLD_LINE, 0.9).strokeCircle(x, 1028, 30);
+      label(x, 1028, String(n), 40);
+    });
+    // the line bets along the rail
+    box(L, 1090, R - L, 82);
+    label(VW / 2 - 60, 1131, "DON'T PASS BAR", 36);
+    dice(VW / 2 + 190, 1131, [6, 6], 36);
+    box(L, 1192, R - L, 150, 0.2);
+    label(VW / 2, 1252, 'PASS LINE', 72, '#fff6e0');
+    pays(VW / 2, 1310, 'pass');
+    box(290, 1362, 500, 100, 0.18);
+    label(500, 1400, 'PASS ODDS', 34);
+    pays(500, 1436, 'passOdds');
+
+    for (const a of AREAS) {
+      const z = this.add.zone(a.x + a.w / 2, a.y + a.h / 2, a.w, a.h).setInteractive({ useHandCursor: true }).setDepth(3);
+      z.on('pointerup', () => this.place(a.id));
+    }
+  }
+
   private drawControls(): void {
     this.controls.forEach((c) => c.destroy());
+    const extra = extraHeight(this);
+    const y = 1850 + extra * 0.97;
+    const roll = makeButton(this, 690, y, 'Roll', () => this.roll(), { width: 660, height: 130, fontSize: 52, theme: THEME });
+    this.rollLabel = roll.list[1] as Phaser.GameObjects.Text;
     this.controls = [
-      ...chipPicker(this, 1690, TABLE_CHIPS, this.chip, (v) => (this.chip = v)),
-      makeButton(this, 200, 1840, 'Clear', () => this.clear(), { width: 280, height: 104, fontSize: 38, color: 0x2a2430, theme: THEME }),
-      makeButton(this, 800, 1840, 'Roll', () => this.roll(), { width: 380, height: 116, fontSize: 50, theme: THEME }),
+      ...chipPicker(this, 1690 + extra * 0.8, TABLE_CHIPS, this.chip, (v) => (this.chip = v)),
+      makeButton(this, 180, y, 'Clear', () => this.clear(), { width: 280, height: 130, fontSize: 42, color: PURPLE_BUTTON, textColor: '#ffffff', theme: THEME }),
+      roll,
     ];
   }
 
@@ -140,19 +224,24 @@ export class CrapsScene extends Phaser.Scene {
 
   private drawBets(): void {
     this.layer.removeAll(true);
+    let total = 0;
     for (const a of AREAS) {
       const amt = this.bets[a.id] ?? 0;
       if (!amt) continue;
+      total += amt;
       const off = this.point === null && (a.id.startsWith('place') || a.id.startsWith('hard'));
-      const cx = a.x + a.w / 2 + (a.w > 400 ? a.w / 2 - 80 : 0);
-      const cy = a.y + a.h / 2 + 6;
-      stackChips(this, this.layer, cx, cy, amt, 70);
-      const t = text(this, cx, cy + 40, fmt(amt) + (off ? ' · OFF' : ''), 22, '900', off ? '#ffb0b0' : '#ffffff');
+      const cx = a.x + a.chip[0];
+      const cy = a.y + a.chip[1];
+      stackChips(this, this.layer, cx, cy, amt, 64);
+      const t = text(this, cx, cy + 36, fmt(amt) + (off ? ' \u00b7 OFF' : ''), 22, '900', off ? '#ffb0b0' : '#ffffff');
       const bg = this.add.graphics();
       bg.fillStyle(0x000000, 0.7);
-      bg.fillRoundedRect(cx - t.width / 2 - 10, cy + 24, t.width + 20, 32, 16);
+      bg.fillRoundedRect(cx - t.width / 2 - 10, cy + 20, t.width + 20, 32, 16);
       this.layer.add([bg, t]);
     }
+    // the stake on the table shows on the Roll button
+    this.rollLabel.setText(total ? `Roll \u00b7 ${fmt(total)}` : 'Roll');
+    this.rollLabel.setScale(Math.min(1, 600 / this.rollLabel.width));
   }
 
   /** The ON/OFF puck: on the point number when a point is set, OFF in the corner otherwise. */
@@ -160,8 +249,9 @@ export class CrapsScene extends Phaser.Scene {
     this.puck.removeAll(true);
     const on = this.point !== null;
     const a = on ? AREAS.find((x) => x.id === `place${this.point}`)! : null;
-    const x = a ? a.x + a.w / 2 : 1000;
-    const y = a ? a.y + 30 : 400;
+    // OFF, it waits at the back wall across from the dice
+    const x = a ? a.x + a.w / 2 : 960;
+    const y = a ? a.y - 6 : DICE_Y;
     const g = this.add.graphics();
     g.fillStyle(0x000000, 0.5);
     g.fillCircle(x + 3, y + 5, 34);
@@ -188,11 +278,11 @@ export class CrapsScene extends Phaser.Scene {
     this.dice.forEach((d) => d.destroy());
     // the dice fly from the shooter's corner, tumble and bounce off the back wall
     const land = [
-      { x: 430 + Phaser.Math.Between(-40, 40), y: 960 + Phaser.Math.Between(-20, 20) },
-      { x: 620 + Phaser.Math.Between(-40, 40), y: 975 + Phaser.Math.Between(-20, 20) },
+      { x: 110 + Phaser.Math.Between(-12, 12), y: DICE_Y + Phaser.Math.Between(-10, 10) },
+      { x: 220 + Phaser.Math.Between(-12, 12), y: DICE_Y + 8 + Phaser.Math.Between(-10, 10) },
     ];
     this.dice = [d1, d2].map((v, k) => {
-      const img = this.add.image(900 + k * 60, 1500, `die-${1 + Math.floor(Math.random() * 6)}`).setDisplaySize(110, 110).setDepth(30);
+      const img = this.add.image(860 + k * 70, 1560, `die-${1 + Math.floor(Math.random() * 6)}`).setDisplaySize(96, 96).setDepth(30);
       let spin = 0;
       const t = this.time.addEvent({ delay: 70, loop: true, callback: () => img.setTexture(`die-${1 + ((++spin + k) % 6)}`) });
       this.tweens.add({
@@ -240,7 +330,7 @@ export class CrapsScene extends Phaser.Scene {
     if (profit > 0) {
       wallet.recordWin(profit);
       player.event('coins_won', profit);
-      coinShower(this, VW / 2, 1000, profit);
+      coinShower(this, VW / 2, 1100, profit);
       audio.complete();
     } else if (staked > 0) audio.invalid();
     if (r.call.startsWith('Winner')) {
