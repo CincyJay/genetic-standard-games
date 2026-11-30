@@ -139,6 +139,8 @@ def write(path, body):
 
 for s in 'shdc':
     for r in range(2, 15):
+        if 11 <= r <= 13:
+            continue  # the illustrated court cards come from faces.mjs
         write(os.path.join(ROOT, 'cards', f'{RANK_ID.get(r, str(r))}{s}.svg'), card(r, s))
 write(os.path.join(ROOT, 'cards', 'back.svg'), back())
 # chips are 3D renders now (art/casino/3d/render.mjs poker)
