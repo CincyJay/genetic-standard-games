@@ -1,7 +1,7 @@
 import { AdsService, DebugAnalytics, FakeAdsProvider, Haptics, SaveStore, DEFAULT_THEME, type Theme } from '@tgs/kit';
 import { CasinoSound } from './sfx.ts';
 import {
-  XP_PER_COIN, dayKey, levelForXp, levelProgress, levelReward, missionsFor, spinWheel, vipTier, WHEEL_PRIZES, type GameEvent, type MissionDef,
+  XP_PER_COIN, convertOldXp, dayKey, levelForXp, levelProgress, levelReward, missionsFor, spinWheel, vipTier, WHEEL_PRIZES, type GameEvent, type MissionDef,
 } from './logic/progression.ts';
 
 /**
@@ -84,10 +84,15 @@ const defaults = (): SaveData => ({
 
 export const save = new SaveStore<SaveData>({
   key: 'velvet-ace.save',
-  version: 2,
+  version: 3,
   defaults,
-  // v1 had no progression: keep coins and stats, start at level 1
-  migrate: (data) => ({ ...defaults(), ...(data as Partial<SaveData>) }),
+  migrate: (data, from) => {
+    // v1 had no progression: keep coins and stats, start at level 1
+    const d: SaveData = { ...defaults(), ...(data as Partial<SaveData>) };
+    // v2 levelled on a faster curve: keep the player's level and progress on the new one
+    if (from === 2) d.xp = convertOldXp(d.xp);
+    return d;
+  },
 });
 
 export const audio = new CasinoSound();

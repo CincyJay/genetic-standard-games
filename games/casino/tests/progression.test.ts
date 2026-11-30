@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '@tgs/kit/rng';
 import {
-  UNLOCKS, WHEEL_PRIZES, isUnlocked, levelForXp, levelProgress, levelReward, missionsFor, spinWheel, unlocksBetween, vipTier, xpForLevel,
+  UNLOCKS, WHEEL_PRIZES, XP_PER_COIN, convertOldXp, isUnlocked, levelForXp, levelProgress, levelReward, missionsFor, spinWheel, unlocksBetween, vipTier, xpForLevel,
 } from '../src/logic/progression.ts';
 
 describe('progression', () => {
@@ -19,6 +19,21 @@ describe('progression', () => {
   it('rewards level-ups, with bigger rewards every 5 levels', () => {
     expect(levelReward(5)).toBeGreaterThan(levelReward(6));
     expect(levelReward(2)).toBeGreaterThan(0);
+  });
+
+  it('never pays more for a level than it took to bet, and only a little past the start', () => {
+    for (let l = 2; l <= 200; l++) {
+      const bet = (xpForLevel(l) - xpForLevel(l - 1)) / XP_PER_COIN;
+      expect(levelReward(l)).toBeLessThan(bet * (l < 5 ? 0.5 : 0.15));
+    }
+  });
+
+  it('keeps an old save at its level and progress', () => {
+    // 76,000 XP was level 50 on the old curve (75,929 to 78,423)
+    expect(levelForXp(convertOldXp(76_000))).toBe(50);
+    expect(levelForXp(convertOldXp(0))).toBe(1);
+    // halfway into level 3 on the old curve (455 to 870) stays about halfway
+    expect(levelProgress(convertOldXp(662)).fraction).toBeCloseTo(0.5, 1);
   });
 
   it('unlocks content by level', () => {

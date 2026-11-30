@@ -376,7 +376,7 @@ await shot('14-lobby-after');
 step('themed machines (unlocked by raising the level)');
 await page.evaluate(() => {
   const raw = JSON.parse(localStorage.getItem('velvet-ace.save'));
-  raw.data.xp = 20000; // about level 14
+  raw.data.xp = 34000; // level 14
   raw.data.coins = 500000;
   localStorage.setItem('velvet-ace.save', JSON.stringify(raw));
 });

@@ -7,10 +7,28 @@
 /** XP earned per coin wagered (1 XP per 10 coins). */
 export const XP_PER_COIN = 0.1;
 
-/** Total XP needed to reach `level` (level 1 = 0 XP). Grows a little faster each level. */
+/**
+ * Total XP needed to reach `level` (level 1 = 0 XP). Each level needs more
+ * than the last: level 10 takes about 160K coins of bets, level 50 about 4.8M.
+ */
 export function xpForLevel(level: number): number {
   if (level <= 1) return 0;
+  return 200 * (level - 1) * (level - 1);
+}
+
+/** The curve before version 1.9, which levelled players far too quickly. */
+function oldXpForLevel(level: number): number {
+  if (level <= 1) return 0;
   return Math.round(150 * Math.pow(level - 1, 1.6));
+}
+
+/** Moves XP earned on the old curve to the new one, keeping the level and the progress into it. */
+export function convertOldXp(xp: number): number {
+  let level = 1;
+  while (oldXpForLevel(level + 1) <= xp) level++;
+  const base = oldXpForLevel(level);
+  const fraction = (xp - base) / (oldXpForLevel(level + 1) - base);
+  return xpForLevel(level) + Math.floor(fraction * (xpForLevel(level + 1) - xpForLevel(level)));
 }
 
 export function levelForXp(xp: number): number {
@@ -27,9 +45,12 @@ export function levelProgress(xp: number): { level: number; into: number; needed
   return { level, into: xp - base, needed: next - base, fraction: (xp - base) / (next - base) };
 }
 
-/** Coins awarded for reaching `level`. */
+/**
+ * Coins awarded for reaching `level`. Past the first few levels this gives back
+ * a few percent of what the level took to bet, never more than was bet.
+ */
 export function levelReward(level: number): number {
-  return 500 + level * 250 + (level % 5 === 0 ? level * 500 : 0);
+  return 500 + level * 100 + (level % 5 === 0 ? level * 200 : 0);
 }
 
 // ---------------------------------------------------------------- unlocks
