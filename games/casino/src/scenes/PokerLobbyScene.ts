@@ -42,7 +42,8 @@ export class PokerLobbyScene extends Phaser.Scene {
     // trophy case shortcut
     const won = trophies.all();
     const tc = this.add.container(VW - 110, this.top + 300);
-    tc.add([this.add.image(0, -10, 'trophy-gold').setDisplaySize(110, 110), text(this, 0, 58, `${won.length}`, 30, '900', GOLD)]);
+    // the count sits beside the cup: below it, it ran into the Cash Games tab
+    tc.add([this.add.image(-24, -2, 'trophy-gold').setDisplaySize(104, 104), text(this, 40, 8,`${won.length}`, 34, '900', GOLD)]);
     tc.setSize(150, 160).setInteractive({ useHandCursor: true });
     tc.on('pointerup', () => this.trophyCase());
     const titles = won.filter((t) => t.kind === 'gold' || t.kind === 'ring').length;
@@ -152,7 +153,12 @@ export class PokerLobbyScene extends Phaser.Scene {
     g.fillRoundedRect(-w / 2, -h / 2, 16, h, { tl: 24, bl: 24, tr: 0, br: 0 });
     r.add(g);
     r.add(text(this, -w / 2 + 44, -58, o.title, 44, '900', '#ffffff', DISPLAY_FONT).setOrigin(0, 0.5));
-    o.lines.forEach((l, k) => r.add(text(this, -w / 2 + 44, 2 + k * 42, l, 26, '600', k ? GOLD : '#b8c4ec').setOrigin(0, 0.5)));
+    o.lines.forEach((l, k) => {
+      const line = text(this, -w / 2 + 44, 2 + k * 42, l, 26, '600', k ? GOLD : '#b8c4ec').setOrigin(0, 0.5);
+      // long descriptions shrink rather than run under the button
+      line.setScale(Math.min(1, 660 / line.width));
+      r.add(line);
+    });
     // buy-in and action
     const bx = w / 2 - 140;
     const pill = this.add.image(bx, 22, o.lockedAt ? 'pill-dark' : o.action === 'REGISTER' ? 'pill-fold' : 'pill-raise').setDisplaySize(230, 84);

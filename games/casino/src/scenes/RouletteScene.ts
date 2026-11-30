@@ -3,19 +3,23 @@ import { CALLED_BETS, WHEEL_ORDER, colorOf, coveredBy, insideBets, neighbors, se
 import { DISPLAY_FONT, SECONDARY, THEME, audio, fmt, haptics, player, wallet } from '../services.ts';
 import { banner, chipPicker, coinBar, coinShower, makeButton, outOfCoins, text } from '../ui/common.ts';
 import { VH, VW, backdrop, frame, screenDim } from '../ui/common.ts';
+import { PURPLE_BUTTON, extraHeight, heroDealer } from '../ui/lounge.ts';
 import { paintRouletteWheel } from '../ui/wheel.ts';
 import { Dealer } from '../ui/dealer.ts';
 
 const CHIPS = [10, 50, 100, 500, 1000, 5000];
 // Table layout (portrait): 0 on top, 12 rows of 3 numbers, outside bets on the right.
-const GX = 115; // grid left
-const GY = 384; // grid top (first number row)
+const GX = 125; // grid left
+const GY = 570; // grid top (first number row)
 const CW = 190; // cell width
-const CH = 86; // cell height
+const CH = 74; // cell height
 const SIDE_X = GX + CW * 3; // dozens column x
 const SIDE_W = 120;
 const OUT_X = SIDE_X + SIDE_W; // even-money column x
 const OUT_W = 140;
+/** The row of recent numbers, between the dealer and the layout. */
+const RECENT_Y = 450;
+const GOLD_LINE = 0xe9c86a;
 const RED_HEX = 0xc8102e;
 const BLACK_HEX = 0x1d1d22;
 
@@ -36,6 +40,7 @@ export class RouletteScene extends Phaser.Scene {
   private chipSprites = new Map<string, Phaser.GameObjects.Container>();
   private refresh!: () => void;
   private totalText!: Phaser.GameObjects.Text;
+  private spinLabel!: Phaser.GameObjects.Text;
   private recent: number[] = [];
   private recentRow!: Phaser.GameObjects.Container;
   private marker: Phaser.GameObjects.Graphics | null = null;
@@ -51,9 +56,7 @@ export class RouletteScene extends Phaser.Scene {
     const h = VH;
     frame(this);
     backdrop(this, 'table-roulette');
-    // Talk sits beside the name plate: below it, it covered the 1–18 bet
-    this.dealer = new Dealer(this, 'roulette', 975, 250, true, true);
-    this.time.delayedCall(800, () => this.dealer.greet());
+    this.dealer = heroDealer(this, 'roulette', RECENT_Y - 40, 372, 290);
     this.bets = new Map();
     this.history = [];
     this.spots = [];
@@ -63,55 +66,77 @@ export class RouletteScene extends Phaser.Scene {
     this.refresh = coinBar(this, 'Roulette', () => {
       if (!this.spinning) this.scene.start('room', { room: 'tables' });
     }, 'roulette');
-    this.recentRow = this.add.container(0, 240);
+    this.recentRow = this.add.container(0, RECENT_Y);
     this.drawRecent();
     this.drawTable();
-    this.totalText = text(this, w / 2, 1555, '', 38, '800', '#ffffff');
-    chipPicker(this, 1665, CHIPS, this.chip, (v) => (this.chip = v));
-    makeButton(this, 130, 1820, 'Clear', () => this.clear(), { width: 220, height: 110, fontSize: 38, ...SECONDARY, theme: THEME });
-    makeButton(this, 365, 1820, 'Undo', () => this.undo(), { width: 220, height: 110, fontSize: 38, ...SECONDARY, theme: THEME });
-    makeButton(this, 600, 1820, 'Track', () => this.toggleRacetrack(), { width: 220, height: 110, fontSize: 38, color: 0x0f6a42, shadow: 0x06301e, textColor: '#ffffff', theme: THEME });
-    makeButton(this, 880, 1820, 'Spin', () => this.spinWheel(), { width: 300, height: 130, fontSize: 54, theme: THEME });
+    this.totalText = text(this, w / 2, 1590, '', 30, '800', '#e9e2c8').setStroke('#04281f', 6);
+    const extra = extraHeight(this);
+    chipPicker(this, 1690 + extra * 0.8, CHIPS, this.chip, (v) => (this.chip = v));
+    const y = 1850 + extra * 0.97;
+    const side = { width: 220, height: 130, fontSize: 40, color: PURPLE_BUTTON, textColor: '#ffffff', theme: THEME };
+    makeButton(this, 140, y, 'Clear', () => this.clear(), side);
+    makeButton(this, 375, y, 'Undo', () => this.undo(), side);
+    makeButton(this, 610, y, 'Track', () => this.toggleRacetrack(), { ...side, color: 0x0f8a7a });
+    const spinButton = makeButton(this, 895, y, 'Spin', () => this.spinWheel(), { width: 320, height: 130, fontSize: 52, theme: THEME });
+    this.spinLabel = spinButton.list[1] as Phaser.GameObjects.Text;
     this.updateTotal();
   }
 
   // ---------------------------------------------------------------- table
-  private addSpot(spot: BetSpot, x: number, y: number, w: number, h: number, fill: number, label: string, size = 36, rotate = false): void {
+  /**
+   * One bet on the felt: a gold-lined place, with the red and black ones marked
+   * by a coloured oval (numbers) or diamond (Red / Black) as on a real layout.
+   */
+  private addSpot(spot: BetSpot, x: number, y: number, w: number, h: number, mark: number | null, label: string, size = 34, rotate = false): void {
     const g = this.add.graphics();
-    g.fillStyle(fill, fill === 0x000000 ? 0 : 1);
-    g.fillRect(x, y, w, h);
-    g.lineStyle(3, 0xe9c86a, 0.8);
-    g.strokeRect(x, y, w, h);
-    const t = text(this, x + w / 2, y + h / 2, label, size, '800', '#ffffff');
+    g.fillStyle(0x000000, 0.14).fillRect(x, y, w, h);
+    g.lineStyle(3, GOLD_LINE, 0.75).strokeRect(x, y, w, h);
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    if (mark !== null) {
+      if (spot.type === 'straight') {
+        g.fillStyle(mark, 1).fillEllipse(cx, cy, Math.min(120, w - 36), h - 16);
+        g.lineStyle(2, GOLD_LINE, 0.6).strokeEllipse(cx, cy, Math.min(120, w - 36), h - 16);
+      } else {
+        const diamond = [new Phaser.Math.Vector2(cx, y + 14), new Phaser.Math.Vector2(x + w - 24, cy), new Phaser.Math.Vector2(cx, y + h - 14), new Phaser.Math.Vector2(x + 24, cy)];
+        g.fillStyle(mark, 1).fillPoints(diamond, true);
+        g.lineStyle(3, GOLD_LINE, 0.8).strokePoints(diamond, true);
+      }
+    }
+    const t = text(this, cx, cy, label, size, '900', '#fff4dc', DISPLAY_FONT);
     if (rotate) t.setAngle(90);
-    const zone = this.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
+    // the diamonds say which colour they are
+    if (mark !== null && spot.type !== 'straight') t.setVisible(false);
+    const zone = this.add.zone(cx, cy, w, h).setInteractive({ useHandCursor: true });
     zone.on('pointerup', () => this.place(spot));
     this.spots.push({ spot, x, y, w, h });
   }
 
   private drawTable(): void {
-    this.addSpot({ type: 'straight', n: 0 }, GX, GY - CH, CW * 3, CH, 0x0f8a4a, '0', 40);
+    // a rounded gold frame around the numbers
+    this.add.graphics().lineStyle(6, GOLD_LINE, 0.9).strokeRoundedRect(GX - 8, GY - CH - 8, CW * 3 + 16, CH * 14 + 16, 22);
+    this.addSpot({ type: 'straight', n: 0 }, GX, GY - CH, CW * 3, CH, 0x0f9a55, '0', 40);
     for (let n = 1; n <= 36; n++) {
       const row = Math.ceil(n / 3) - 1;
       const col = (n - 1) % 3;
-      this.addSpot({ type: 'straight', n }, GX + col * CW, GY + row * CH, CW, CH, colorOf(n) === 'red' ? RED_HEX : BLACK_HEX, String(n), 38);
+      this.addSpot({ type: 'straight', n }, GX + col * CW, GY + row * CH, CW, CH, colorOf(n) === 'red' ? RED_HEX : BLACK_HEX, String(n), 36);
     }
     // column bets ("2 to 1") under the grid
-    ([1, 2, 3] as const).forEach((c) => this.addSpot({ type: 'column', n: c }, GX + (c - 1) * CW, GY + 12 * CH, CW, CH, 0x000000, '2 to 1', 30));
+    ([1, 2, 3] as const).forEach((c) => this.addSpot({ type: 'column', n: c }, GX + (c - 1) * CW, GY + 12 * CH, CW, CH, null, '2 to 1', 28));
     // dozens beside the grid
     (['1st 12', '2nd 12', '3rd 12'] as const).forEach((label, i) =>
-      this.addSpot({ type: 'dozen', n: (i + 1) as 1 | 2 | 3 }, SIDE_X, GY + i * 4 * CH, SIDE_W, CH * 4, 0x000000, label, 30, true),
+      this.addSpot({ type: 'dozen', n: (i + 1) as 1 | 2 | 3 }, SIDE_X, GY + i * 4 * CH, SIDE_W, CH * 4, null, label, 32, true),
     );
     // even-money bets
-    const outside: [BetSpot, string, number][] = [
-      [{ type: 'low' }, '1–18', 0x000000],
-      [{ type: 'even' }, 'EVEN', 0x000000],
+    const outside: [BetSpot, string, number | null][] = [
+      [{ type: 'low' }, '1–18', null],
+      [{ type: 'even' }, 'EVEN', null],
       [{ type: 'red' }, 'RED', RED_HEX],
       [{ type: 'black' }, 'BLACK', BLACK_HEX],
-      [{ type: 'odd' }, 'ODD', 0x000000],
-      [{ type: 'high' }, '19–36', 0x000000],
+      [{ type: 'odd' }, 'ODD', null],
+      [{ type: 'high' }, '19–36', null],
     ];
-    outside.forEach(([spot, label, fill], i) => this.addSpot(spot, OUT_X, GY + i * 2 * CH, OUT_W, CH * 2, fill, label, 30, true));
+    outside.forEach(([spot, label, mark], i) => this.addSpot(spot, OUT_X, GY + i * 2 * CH, OUT_W, CH * 2, mark, label, 30, true));
     this.addInsideZones();
   }
 
@@ -197,8 +222,9 @@ export class RouletteScene extends Phaser.Scene {
     c.add(text(this, VW / 2, 386, `Tap a number to bet it and 2 neighbors each side (5 × ${fmt(this.chip)})`, 26, '600', 'rgba(255,244,220,0.7)'));
     // stadium-shaped track: numbers in wheel order
     const cx = VW / 2;
-    const cy = 900;
-    const halfStraight = 300;
+    // the track fits between the heading and the hint
+    const cy = 925;
+    const halfStraight = 135;
     const R = 330;
     const perim = 4 * halfStraight + 2 * Math.PI * R;
     const pointAt = (d: number): { x: number; y: number } => {
@@ -221,7 +247,7 @@ export class RouletteScene extends Phaser.Scene {
     WHEEL_ORDER.forEach((n, i) => {
       const p = pointAt(((i + 0.5) / WHEEL_ORDER.length) * perim);
       const col = colorOf(n);
-      const circle = this.add.circle(p.x, p.y, 40, col === 'red' ? 0xc8102e : col === 'black' ? 0x1d1d22 : 0x0f8a4a).setStrokeStyle(3, 0xe9c86a);
+      const circle = this.add.circle(p.x, p.y, 33, col === 'red' ? 0xc8102e : col === 'black' ? 0x1d1d22 : 0x0f8a4a).setStrokeStyle(3, 0xe9c86a);
       circle.setInteractive({ useHandCursor: true });
       circle.on('pointerup', () => {
         const ns = neighbors(n);
@@ -234,11 +260,11 @@ export class RouletteScene extends Phaser.Scene {
     // called bets inside the track
     CALLED_BETS.forEach((b, i) => {
       const chips = b.parts.reduce((sum, p) => sum + p.chips, 0);
-      const y = 650 + i * 170;
+      const y = 670 + i * 160;
       const btn = makeButton(this, cx, y, `${b.name}  ·  ${chips} chips`, () => {
         for (const part of b.parts) if (!this.placeMany(part.spot, part.chips)) break;
         this.flash(cells, coveredBy(b));
-      }, { width: 520, height: 120, fontSize: 30, color: 0x0f6a42, shadow: 0x06301e, textColor: '#ffffff', theme: THEME });
+      }, { width: 460, height: 120, fontSize: 30, color: 0x0f6a42, shadow: 0x06301e, textColor: '#ffffff', theme: THEME });
       c.add(btn);
     });
     c.add(text(this, VW / 2, 1440, 'Chips land on the table. Tap Track again to see them.', 26, '600', 'rgba(255,244,220,0.7)'));
@@ -294,7 +320,10 @@ export class RouletteScene extends Phaser.Scene {
 
   private updateTotal(): void {
     const t = this.totalBet();
-    this.totalText.setText(t > 0 ? `Total bet ${fmt(t)}` : 'Tap a number, or a line between numbers to split');
+    this.totalText.setText(t > 0 ? '' : 'Tap a number, or a line between numbers to split');
+    this.spinLabel.setText(t > 0 ? `Spin · ${fmt(t)}` : 'Spin');
+    // a long stake still fits inside the button
+    this.spinLabel.setScale(Math.min(1, 270 / this.spinLabel.width));
   }
 
   private clear(): void {

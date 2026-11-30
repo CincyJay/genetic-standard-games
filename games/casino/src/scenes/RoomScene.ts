@@ -6,10 +6,8 @@ import { VW, backdrop, coinBar, frame, text } from '../ui/common.ts';
 import { cardsArt, gameTile, reelArt, wheelArt, type Tile } from '../ui/tiles.ts';
 import { FEATURE_TEXT, machineBg, symKey } from './SlotsScene.ts';
 
-/** Table art: the chip rack and felt above the printed rules (which are unreadable at tile size). */
-const FELT_TOP: [number, number] = [0.07, 0.375];
-/** The blackjack table's edge and the felt above its lettering. */
-const LOUNGE_BAND: [number, number] = [0.27, 0.48];
+/** A lounge table's far edge and the felt above its lettering, which would show behind the tile's title. */
+const LOUNGE_BAND: [number, number] = [0.27, 0.43];
 
 export type RoomId = 'slots' | 'poker' | 'tables' | 'cards';
 
@@ -103,15 +101,15 @@ export const ROOMS: Room[] = [
         art: (s, c) => cardsArt(s, c, 'As Kh', true),
       },
       {
-        key: 'roulette', title: 'Roulette', sub: 'European · racetrack', bg: 'table-roulette', unlock: null,
+        key: 'roulette', title: 'Roulette', sub: 'European · racetrack', bg: 'table-roulette', bgBand: LOUNGE_BAND, unlock: null,
         art: (s, c) => c.add(s.add.image(0, -70, 'roulette-rotor').setDisplaySize(250, 250)),
       },
       {
-        key: 'baccarat', title: 'Baccarat', sub: 'Player · Banker · Tie', bg: 'table-baccarat', bgBand: FELT_TOP, unlock: null, ribbon: 'NEW',
+        key: 'baccarat', title: 'Baccarat', sub: 'Player · Banker · Tie', bg: 'table-baccarat', bgBand: LOUNGE_BAND, unlock: null, ribbon: 'NEW',
         art: (s, c) => cardsArt(s, c, '9h Kd', true),
       },
       {
-        key: 'threecard', title: 'Three Card Poker', sub: 'Ante · Pair Plus', bg: 'table-threecard', bgBand: FELT_TOP, unlock: null, ribbon: 'NEW',
+        key: 'threecard', title: 'Three Card Poker', sub: 'Ante · Pair Plus', bg: 'table-threecard', bgBand: LOUNGE_BAND, unlock: null, ribbon: 'NEW',
         art: (s, c) => cardsArt(s, c, 'Qh Kh Ah', false),
       },
       {
@@ -126,7 +124,7 @@ export const ROOMS: Room[] = [
         art: (s, c) => cardsArt(s, c, 'As Ks', true),
       },
       {
-        key: 'war', title: 'Casino War', sub: 'High card wins', bg: 'table-war', bgBand: FELT_TOP, unlock: null, ribbon: 'NEW',
+        key: 'war', title: 'Casino War', sub: 'High card wins', bg: 'table-war', bgBand: LOUNGE_BAND, unlock: null, ribbon: 'NEW',
         art: (s, c) => cardsArt(s, c, 'Ks Kh', true),
       },
     ],
@@ -173,7 +171,7 @@ export class RoomScene extends Phaser.Scene {
     // darken the room so the tiles pop
     this.add.rectangle(VW / 2, (view.top + view.bottom) / 2, view.right - view.left, view.bottom - view.top, 0x0a0210, 0.35);
     coinBar(this, this.room.title, () => this.scene.start('lobby'));
-    text(this, VW / 2, view.top + 255, this.room.sub, 34, '700', '#e9d6ee').setStroke('#000000', 6);
+    const sub = text(this, VW / 2, view.top + 255, this.room.sub, 34, '700', '#e9d6ee').setStroke('#000000', 6);
 
     const games = this.room.games();
     const one = games.length <= 2;
@@ -181,7 +179,8 @@ export class RoomScene extends Phaser.Scene {
     const h = one ? 620 : 540;
     const gap = one ? 40 : 24;
     const top = view.top + 320;
-    this.list = this.add.container(0, 0);
+    // the subtitle scrolls with the tiles, so they never run across it
+    this.list = this.add.container(0, 0, [sub]);
     games.forEach((t, i) => {
       const col = one ? 0 : i % 2;
       const row = one ? i : Math.floor(i / 2);
@@ -191,6 +190,7 @@ export class RoomScene extends Phaser.Scene {
     const rows = one ? games.length : Math.ceil(games.length / 2);
     const contentH = rows * h + (rows - 1) * gap + 60;
     const minY = Math.min(0, view.bottom - top - contentH);
+    this.coverTop();
     this.scroller(minY);
     (globalThis as Record<string, unknown>).__room = {
       id: this.room.id,
@@ -199,6 +199,17 @@ export class RoomScene extends Phaser.Scene {
       scrollTo: (y: number) => (this.list.y = Phaser.Math.Clamp(y, minY, 0)),
       listY: () => this.list.y,
     };
+  }
+
+  /**
+   * Redraws the room behind the top bar, above the tiles: they scroll away under
+   * the bar instead of showing through it, and cannot be tapped there.
+   */
+  private coverTop(): void {
+    const view = frame(this);
+    const y1 = view.top + 200;
+    backdrop(this, this.room.bg, { y0: view.top, y1 }).setDepth(40);
+    this.add.rectangle(VW / 2, view.top + 100, view.right - view.left, 200, 0x0a0210, 0.35).setDepth(41).setInteractive();
   }
 
   /** Vertical drag with momentum. */

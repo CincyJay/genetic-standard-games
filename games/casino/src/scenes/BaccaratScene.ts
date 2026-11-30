@@ -1,23 +1,27 @@
 import Phaser from 'phaser';
 import { BaccaratShoe, settleBets, total, type BaccaratBet, type Coup, type Side } from '../logic/baccarat.ts';
-import { DISPLAY_FONT, GOLD, audio, fmt } from '../services.ts';
-import { CARD_H, CARD_W, VW, backdrop, banner, coinBar, dealCard, frame, text } from '../ui/common.ts';
-import { BetBoard, bottomButtons, payout, type Spot } from '../ui/tablekit.ts';
-import { Dealer } from '../ui/dealer.ts';
+import { DISPLAY_FONT, GOLD, audio } from '../services.ts';
+import { VW, backdrop, coinBar, dealCard, frame, text } from '../ui/common.ts';
+import { LoungeControls, cardPlaces, heroDealer } from '../ui/lounge.ts';
+import { BetBoard, payout, type Spot } from '../ui/tablekit.ts';
 
-const SHOE = { x: 940, y: 330 };
-const HAND_Y = 600;
-const PX = 300;
-const BX = 780;
-const ROAD_Y = 880;
+const SHOE = { x: 800, y: 430 };
+const LABEL_Y = 490;
+const HAND_Y = 645;
+/** A third card lies sideways under its hand. */
+const THIRD_Y = 825;
+const CARD_SCALE = 0.82;
+const PX = 290;
+const BX = 790;
+const ROAD_Y = 1045;
 const SIDE_COLOR: Record<Side, number> = { player: 0x1a5ac8, banker: 0xc8102e, tie: 0x18a050 };
 
 const SPOTS: Spot[] = [
-  { id: 'playerPair', x: 150, y: 1180, r: 62, label: 'P PAIR', pays: '11 to 1' },
-  { id: 'tie', x: 540, y: 1180, r: 76, label: 'TIE', pays: '8 to 1', color: 0x18a050 },
-  { id: 'bankerPair', x: 930, y: 1180, r: 62, label: 'B PAIR', pays: '11 to 1' },
-  { id: 'player', x: 290, y: 1390, r: 112, label: 'PLAYER', pays: '1 to 1', color: 0x1a5ac8 },
-  { id: 'banker', x: 790, y: 1390, r: 112, label: 'BANKER', pays: '0.95 to 1', color: 0xc8102e },
+  { id: 'playerPair', x: 140, y: 1330, r: 66, label: 'P PAIR', pays: '11 to 1' },
+  { id: 'tie', x: 540, y: 1335, r: 78, label: 'TIE', pays: '8 to 1', color: 0x18a050 },
+  { id: 'bankerPair', x: 940, y: 1330, r: 66, label: 'B PAIR', pays: '11 to 1' },
+  { id: 'player', x: 305, y: 1455, r: 108, label: 'PLAYER', pays: '1 to 1', color: 0x1a5ac8 },
+  { id: 'banker', x: 775, y: 1455, r: 108, label: 'BANKER', pays: '0.95 to 1', color: 0xc8102e },
 ];
 
 /** Punto banco: bet on Player, Banker or a Tie (plus the pair side bets). */
@@ -29,7 +33,8 @@ export class BaccaratScene extends Phaser.Scene {
   private cards: Phaser.GameObjects.Image[] = [];
   private totals: Phaser.GameObjects.Container | null = null;
   private roadLayer: Phaser.GameObjects.Container | null = null;
-  private controls: Phaser.GameObjects.GameObject[] = [];
+  private controls!: LoungeControls;
+  private outlines!: Phaser.GameObjects.Graphics;
   private info!: Phaser.GameObjects.Text;
   private busy = false;
 
@@ -46,12 +51,13 @@ export class BaccaratScene extends Phaser.Scene {
     this.cards = [];
     this.totals = null;
     this.busy = false;
-    text(this, PX - 50, HAND_Y - 160, 'PLAYER', 40, '900', '#8ab8ff', DISPLAY_FONT).setStroke('#000000', 6);
-    text(this, BX - 50, HAND_Y - 160, 'BANKER', 40, '900', '#ff8a9a', DISPLAY_FONT).setStroke('#000000', 6);
-    this.info = text(this, VW / 2, 1290, '', 30, '800', '#ffffff').setDepth(8);
-    const dealer = new Dealer(this, 'baccarat');
-    this.time.delayedCall(600, () => dealer.greet());
-    this.board = new BetBoard(this, SPOTS, () => this.updateInfo());
+    text(this, PX - 45, LABEL_Y, 'PLAYER', 40, '900', '#9cc4ff', DISPLAY_FONT).setStroke('#000000', 6);
+    text(this, BX - 45, LABEL_Y, 'BANKER', 40, '900', '#ffc0c8', DISPLAY_FONT).setStroke('#000000', 6);
+    this.outlines = this.add.graphics().setDepth(2);
+    this.info = text(this, VW / 2, 1590, '', 28, '800', '#ffe9e0').setDepth(8).setStroke('#38030c', 6);
+    this.controls = new LoungeControls(this);
+    heroDealer(this, 'baccarat', 905);
+    this.board = new BetBoard(this, SPOTS, () => this.betsChanged(), true);
     this.drawRoad();
     this.betting();
     (globalThis as Record<string, unknown>).__baccarat = {
@@ -61,24 +67,34 @@ export class BaccaratScene extends Phaser.Scene {
     };
   }
 
-  private updateInfo(): void {
-    this.info.setText(this.board.total ? `Total bet ${fmt(this.board.total)}` : 'Tap chips, then tap Player, Banker or Tie');
+  /** Takes the last coup's cards off the felt. */
+  private clearTable(): void {
+    this.cards.forEach((c) => c.destroy());
+    this.cards = [];
+    this.totals?.destroy();
+    this.totals = null;
+    cardPlaces(
+      this.outlines,
+      [PX, BX].flatMap((x) => [-75, 75].map((dx): [number, number, number, number] => [x + dx, HAND_Y, 139, 196])),
+    );
   }
 
-  private clearControls(): void {
-    this.controls.forEach((c) => c.destroy());
-    this.controls = [];
+  private betsChanged(): void {
+    // the first chip of a new round clears away the last one
+    if (this.cards.length) this.clearTable();
+    this.updateInfo();
+  }
+
+  private updateInfo(): void {
+    this.controls.total(this.board.total);
+    this.info.setText(this.board.total ? '' : 'Tap chips, then tap Player, Banker or Tie');
   }
 
   private betting(): void {
     this.busy = false;
     this.board.locked = false;
-    this.clearControls();
-    this.board.showPicker(1690);
-    const hasLast = Object.keys(this.board.last).length > 0;
-    this.controls.push(
-      ...bottomButtons(this, 1840, { label: 'Clear', fn: () => this.board.clear() }, { label: 'Deal', fn: () => this.deal() }, hasLast ? { label: 'Rebet', fn: () => this.board.rebet() } : undefined),
-    );
+    if (!this.cards.length) this.clearTable();
+    this.controls.betting(this.board, () => this.deal());
     this.updateInfo();
   }
 
@@ -91,17 +107,16 @@ export class BaccaratScene extends Phaser.Scene {
     if (!this.board.pay(this.refresh)) return;
     this.busy = true;
     audio.unlock();
-    this.clearControls();
+    this.controls.clear();
     this.board.hidePicker();
-    this.cards.forEach((c) => c.destroy());
-    this.cards = [];
-    this.totals?.destroy();
-    this.totals = null;
+    this.clearTable();
+    this.outlines.clear();
+    this.info.setText('');
     const coup = this.shoe.next();
     // P B P B, then third cards (turned sideways, as they are dealt on a real table)
     const pos = (side: 'player' | 'banker', k: number) => ({
-      x: (side === 'player' ? PX : BX) + (k === 2 ? (side === 'player' ? -200 : 200) : (k - 0.5) * 140),
-      y: HAND_Y + (k === 2 ? 26 : 0),
+      x: (side === 'player' ? PX : BX) + (k === 2 ? 0 : (k - 0.5) * 150),
+      y: k === 2 ? THIRD_Y : HAND_Y,
     });
     const order: ['player' | 'banker', number][] = [
       ['player', 0],
@@ -112,7 +127,7 @@ export class BaccaratScene extends Phaser.Scene {
     let d = 0;
     for (const [side, k] of order) {
       const p = pos(side, k);
-      this.cards.push(dealCard(this, SHOE, p.x, p.y, coup[side][k]!, d, 0.78));
+      this.cards.push(dealCard(this, SHOE, p.x, p.y, coup[side][k]!, d, CARD_SCALE));
       d += 260;
     }
     this.time.delayedCall(d + 300, () => this.showTotals(coup, 2, 2));
@@ -120,8 +135,8 @@ export class BaccaratScene extends Phaser.Scene {
     if (coup.player.length > 2) {
       const p = pos('player', 2);
       this.time.delayedCall(d + 900, () => {
-        const c = dealCard(this, SHOE, p.x, p.y, coup.player[2]!, 0, 0.78);
-        c.setAngle(90).setDepth(3);
+        const c = dealCard(this, SHOE, p.x, p.y, coup.player[2]!, 0, CARD_SCALE);
+        this.layAcross(c);
         this.cards.push(c);
         this.time.delayedCall(500, () => this.showTotals(coup, 3, 2));
       });
@@ -130,8 +145,8 @@ export class BaccaratScene extends Phaser.Scene {
     if (coup.banker.length > 2) {
       const p = pos('banker', 2);
       this.time.delayedCall(d + 900 + extra, () => {
-        const c = dealCard(this, SHOE, p.x, p.y, coup.banker[2]!, 0, 0.78);
-        c.setAngle(90).setDepth(3);
+        const c = dealCard(this, SHOE, p.x, p.y, coup.banker[2]!, 0, CARD_SCALE);
+        this.layAcross(c);
         this.cards.push(c);
         this.time.delayedCall(500, () => this.showTotals(coup, coup.player.length, 3));
       });
@@ -140,13 +155,19 @@ export class BaccaratScene extends Phaser.Scene {
     this.time.delayedCall(d + 1200 + extra, () => this.settle(coup));
   }
 
+  /** Turns a third card sideways once it has landed (the deal itself straightens it). */
+  private layAcross(c: Phaser.GameObjects.Image): void {
+    c.setDepth(3);
+    this.time.delayedCall(300, () => this.tweens.add({ targets: c, angle: 90, duration: 140 }));
+  }
+
   private showTotals(coup: Coup, pn: number, bn: number): void {
     this.totals?.destroy();
     const c = this.add.container(0, 0).setDepth(9);
     this.totals = c;
     // the hand total, in a badge beside the PLAYER / BANKER label
     const badge = (x: number, n: number, color: number) => {
-      const y = HAND_Y - 160;
+      const y = LABEL_Y;
       const g = this.add.graphics();
       g.fillStyle(0x000000, 0.6);
       g.fillCircle(x, y, 42);
@@ -154,8 +175,8 @@ export class BaccaratScene extends Phaser.Scene {
       g.strokeCircle(x, y, 42);
       c.add([g, text(this, x, y, String(n), 48, '900', '#ffffff')]);
     };
-    badge(PX + 120, total(coup.player.slice(0, pn)), 0x4a8aff);
-    badge(BX + 120, total(coup.banker.slice(0, bn)), 0xff4a6a);
+    badge(PX + 110, total(coup.player.slice(0, pn)), 0x4a8aff);
+    badge(BX + 110, total(coup.banker.slice(0, bn)), 0xffc0c8);
     audio.tap();
   }
 
@@ -165,17 +186,17 @@ export class BaccaratScene extends Phaser.Scene {
     const p = total(coup.player);
     const b = total(coup.banker);
     const title = coup.winner === 'tie' ? 'TIE' : coup.winner === 'player' ? 'PLAYER WINS' : 'BANKER WINS';
-    banner(this, title, `${p} to ${b}${coup.natural ? ' · natural' : ''}`, coup.winner === 'player' ? '#8ab8ff' : coup.winner === 'banker' ? '#ff8a9a' : '#7dffb0');
+    const color = coup.winner === 'player' ? '#9cc4ff' : coup.winner === 'banker' ? '#ff8a9a' : '#7dffb0';
+    this.controls.result(title, color, back - staked, `${p} to ${b}${coup.natural ? ' · natural' : ''}`);
     const winners: string[] = [coup.winner];
     if (coup.playerPair) winners.push('playerPair');
     if (coup.bankerPair) winners.push('bankerPair');
     this.board.flash(winners);
     payout(this, back, staked, this.refresh, { x: VW / 2, y: 1300 });
-    this.info.setText(back > staked ? `You win ${fmt(back - staked)}` : back === staked ? 'Push' : 'Better luck next hand');
     this.road.push(coup.winner);
     if (this.road.length > 60) this.road.shift();
     this.drawRoad();
-    this.time.delayedCall(2200, () => {
+    this.time.delayedCall(2800, () => {
       this.board.bets = {};
       this.board.draw();
       this.betting();
@@ -189,7 +210,7 @@ export class BaccaratScene extends Phaser.Scene {
     this.roadLayer = c;
     const cols = 14;
     const rows = 4;
-    const cell = 46;
+    const cell = 40;
     const x0 = VW / 2 - (cols * cell) / 2;
     const g = this.add.graphics();
     g.fillStyle(0x000000, 0.45);
@@ -203,10 +224,10 @@ export class BaccaratScene extends Phaser.Scene {
       const y = ROAD_Y + (i % rows) * cell + cell / 2;
       const dot = this.add.graphics();
       dot.fillStyle(SIDE_COLOR[r], 1);
-      dot.fillCircle(x, y, 18);
+      dot.fillCircle(x, y, 16);
       c.add([dot, text(this, x, y, r === 'player' ? 'P' : r === 'banker' ? 'B' : 'T', 20, '900', '#ffffff')]);
     });
     const counts = (s: Side) => this.road.filter((r) => r === s).length;
-    c.add(text(this, VW / 2, ROAD_Y + rows * cell + 34, `Player ${counts('player')}  ·  Banker ${counts('banker')}  ·  Tie ${counts('tie')}`, 24, '700', GOLD));
+    c.add(text(this, VW / 2, ROAD_Y + rows * cell + 36, `Player ${counts('player')}  ·  Banker ${counts('banker')}  ·  Tie ${counts('tie')}`, 24, '700', GOLD));
   }
 }

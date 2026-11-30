@@ -178,7 +178,7 @@ await openTile('blackjack');
 await page.evaluate(() => globalThis.__bj.setup(2, true, true));
 await wait(800);
 await shot('04a-blackjack-betting');
-await tap(710, 1835); // Deal
+await tap(700, 2030); // Deal
 await wait(6000);
 await shot('04-blackjack-deal');
 for (let k = 0; k < 4; k++) {
@@ -207,20 +207,21 @@ await back();
 step('roulette');
 await openTile('roulette');
 await wait(2500);
-await tap(115 + 190 * 1 + 95, 384 + 5 * 86 + 43); // number 17
-await tap(115 + 190 * 1, 384 + 5 * 86 + 43); // split 16/17
-await tap(115 + 190 * 2, 384 + 6 * 86); // corner 17/18/20/21
-await tap(115 + 190 * 3 + 120 + 70, 384 + 4 * 86 + 86); // RED
-await tap(115 + 190 * 3 + 60, 384 + 4 * 86 * 1 + 172); // 2nd dozen
-await tap(600, 1820); // Track
+// the layout: grid left 125, first number row 570, cells 190 x 74
+await tap(125 + 190 * 1 + 95, 570 + 5 * 74 + 37); // number 17
+await tap(125 + 190 * 1, 570 + 5 * 74 + 37); // split 16/17
+await tap(125 + 190 * 2, 570 + 6 * 74); // corner 17/18/20/21
+await tap(125 + 190 * 3 + 120 + 70, 570 + 5 * 74); // RED
+await tap(125 + 190 * 3 + 60, 570 + 6 * 74); // 2nd dozen
+await tap(610, 2025); // Track
 await wait(1200);
-await tap(540, 650); // Voisins du Zero
+await tap(540, 670); // Voisins du Zero
 await wait(800);
 await shot('08b-racetrack');
-await tap(600, 1820); // back to the table
+await tap(610, 2025); // back to the table
 await wait(800);
 await shot('08-roulette-bets');
-await tap(800, 1820); // Spin
+await tap(895, 2025); // Spin
 await wait(3000);
 await shot('09-roulette-wheel');
 await wait(9000);
@@ -229,8 +230,8 @@ await back();
 
 step('baccarat');
 await openTile('baccarat');
-await tap(790, 1390); // Banker
-await tap(820, 1840); // Deal
+await tap(775, 1455); // Banker
+await page.evaluate(() => globalThis.__baccarat.deal());
 await wait(500);
 await page.waitForFunction(() => !globalThis.__baccarat.busy(), null, { timeout: 60000 });
 await wait(800);
@@ -239,11 +240,11 @@ await back();
 
 step('three card poker');
 await openTile('threecard');
-await tap(540, 1390); // Ante
-await tap(820, 1840); // Deal
+await tap(540, 1420); // Ante
+await page.evaluate(() => globalThis.__threecard.deal());
 await wait(2200);
 await collectLevelUps();
-await tap(820, 1840); // Play
+await page.evaluate(() => globalThis.__threecard.play());
 await wait(2500);
 await shot('10c-three-card');
 await page.waitForFunction(() => !globalThis.__threecard.busy(), null, { timeout: 60000 });
@@ -251,11 +252,11 @@ await back();
 
 step('casino war');
 await openTile('war');
-await tap(700, 1390); // Bet
-await tap(820, 1840); // Deal
+await tap(720, 1420); // Bet
+await page.evaluate(() => globalThis.__war.deal());
 await wait(2000);
 await collectLevelUps();
-if (await page.evaluate(() => globalThis.__war.atWar())) await tap(820, 1840); // go to war
+if (await page.evaluate(() => globalThis.__war.atWar())) await page.evaluate(() => globalThis.__war.war());
 await page.waitForFunction(() => !globalThis.__war.busy() && !globalThis.__war.atWar(), null, { timeout: 60000 });
 await shot('10d-war');
 await back();

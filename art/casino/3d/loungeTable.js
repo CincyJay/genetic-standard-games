@@ -49,6 +49,28 @@ const UTH = {
 
 export const renderBlackjackTable = () => render(BLACKJACK);
 export const renderUthTable = () => render(UTH);
+// the other card tables share Hold'em's shape; only the colours and the printing differ
+const cardTable = (lounge, felt, arcY, title, rules, tint) => ({
+  ...UTH,
+  lounge,
+  felt,
+  arcY,
+  prints: [
+    { text: title, r: 2000, size: 60, color: 'rgba(240,208,122,0.92)', spacing: 3 },
+    { text: rules, r: 2054, size: 30, color: tint, spacing: 2 },
+  ],
+});
+const BACCARAT = cardTable(['#5a2418', '#2a100c', '#0c0504'], ['#a81428', '#74091a', '#38030c'], -850, 'BACCARAT', 'Banker pays 0.95 to 1  \u00b7  Tie pays 8 to 1', 'rgba(255,236,225,0.6)');
+const THREECARD = cardTable(['#12414a', '#0a2229', '#04090c'], ['#12808c', '#0a5560', '#032a32'], -900, 'THREE CARD POKER', 'Dealer plays with Queen high or better', 'rgba(230,252,255,0.6)');
+const WAR = cardTable(['#46164e', '#220b28', '#09040c'], ['#6a2186', '#47125c', '#20062c'], -900, 'CASINO WAR', 'Ties: go to war, or surrender half your bet', 'rgba(248,232,255,0.6)');
+
+// the roulette layout covers more of the table, so its felt starts higher and has no printing
+const ROULETTE = { ...UTH, lounge: ['#4a1424', '#220912', '#0a0306'], felt: ['#13805a', '#0a5a42', '#042e24'], top: 700, topCurve: 520, prints: [] };
+
+export const renderRouletteTable = () => render(ROULETTE);
+export const renderBaccaratTable = () => render(BACCARAT);
+export const renderThreeCardTable = () => render(THREECARD);
+export const renderWarTable = () => render(WAR);
 
 function render(style) {
   const cv = document.createElement('canvas');

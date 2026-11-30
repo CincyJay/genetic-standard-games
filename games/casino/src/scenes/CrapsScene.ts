@@ -24,9 +24,9 @@ const AREAS: Area[] = [
   { id: 'hard8', x: 305, y: 610, w: 235, h: 120, label: 'HARD 8' },
   { id: 'hard4', x: 60, y: 740, w: 235, h: 120, label: 'HARD 4' },
   { id: 'hard10', x: 305, y: 740, w: 235, h: 120, label: 'HARD 10' },
-  { id: 'any7', x: 560, y: 610, w: 460, h: 80, label: 'ANY SEVEN', color: 0xc8102e },
-  { id: 'anyCraps', x: 560, y: 700, w: 460, h: 80, label: 'ANY CRAPS' },
-  { id: 'yo', x: 560, y: 790, w: 460, h: 70, label: 'YO · ELEVEN' },
+  { id: 'any7', x: 560, y: 610, w: 460, h: 83, label: 'ANY SEVEN', color: 0xc8102e },
+  { id: 'anyCraps', x: 560, y: 693, w: 460, h: 83, label: 'ANY CRAPS' },
+  { id: 'yo', x: 560, y: 776, w: 460, h: 84, label: 'YO · ELEVEN' },
   { id: 'field', x: 60, y: 890, w: 960, h: 120, label: 'FIELD   2 · 3 · 4 · 9 · 10 · 11 · 12' },
   { id: 'dontPass', x: 60, y: 1030, w: 960, h: 90, label: "DON'T PASS BAR" },
   { id: 'pass', x: 60, y: 1140, w: 960, h: 140, label: 'PASS LINE', big: true },
@@ -57,7 +57,7 @@ export class CrapsScene extends Phaser.Scene {
     this.refresh = coinBar(this, 'Craps', () => {
       if (!this.rolling) this.scene.start('room', { room: 'tables' });
     }, 'craps');
-    this.dealer = new Dealer(this, 'craps', 110, 300);
+    this.dealer = new Dealer(this, 'craps', 240, 262, false, true);
     this.time.delayedCall(600, () => this.dealer.greet());
     this.rolling = false;
     this.dice = [];
