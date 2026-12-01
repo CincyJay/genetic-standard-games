@@ -44,7 +44,7 @@ interface CabinetTheme {
   /** The bright (undimmed) world art shown in the cabinet's top box. */
   art: string;
   /** A painted machine (public/art/cabinets/<skin>.jpg, see PAINTED) in place of the drawn cabinet and console. */
-  skin?: 'pharaoh';
+  skin?: string;
 }
 
 type XY = [number, number];
@@ -57,13 +57,23 @@ interface Painted {
   left: number;
   top: number;
   /** Centres of the CREDITS, BET and WIN meter windows, and their size. */
-  meters: { credits: XY; bet: XY; win: XY; w: [number, number, number]; h: number };
-  /** Centres of the painted buttons; keys are `key` big, SPIN is round. */
-  buttons: { lines: XY; bet: XY; spin: XY; max: XY; auto: XY };
+  /** (A machine without a CREDITS meter shows the balance in the coin bar only.) */
+  meters: { credits?: XY; bet: XY; win: XY; w: [number, number, number]; h: number };
+  /**
+   * Centres of the painted buttons; keys are `key` big, the bet − / + keys `small`, SPIN is
+   * round (hold it for auto). Without a LINES key every line plays; without a BET key the
+   * − / + keys set the bet.
+   */
+  buttons: { lines?: XY; bet?: XY; spin: XY; max: XY; auto: XY; betDown?: XY; betUp?: XY };
   key: [number, number];
+  small?: [number, number];
   spinR: number;
-  /** The dark panel the jackpot meters go in. */
-  ladder: { x0: number; x1: number; y0: number; y1: number };
+  /** The dark panel the jackpot meters go in (drawn by the game)... */
+  ladder?: { x0: number; x1: number; y0: number; y1: number };
+  /** ...or painted GRAND, MAJOR, MINOR and MINI meters: only the amounts are drawn, one in each. */
+  jackpots?: { at: XY[]; w: number | number[]; h: number };
+  /** Where the "bet × lines" note goes (under the BET meter by default), or false where it doesn't fit. */
+  betNote?: XY | false;
   /** Bottom centre of the feature line, in the window's top margin. */
   fs: XY;
   /** The painted reel window, and the empty strip between it and the meters (for bonus games). */
@@ -84,10 +94,100 @@ const PAINTED: Record<string, Painted> = {
     window: [245, 752, 838, 1430],
     strip: [540, 1524],
   },
+  // art/casino/machines/sevens.py
+  sevens: {
+    cell: 147,
+    left: 161,
+    top: 684,
+    meters: { credits: [300, 1826], bet: [540, 1826], win: [780, 1826], w: [320, 140, 320], h: 80 },
+    buttons: { auto: [187, 1596], max: [319, 1596], spin: [524, 1579], lines: [733, 1597], bet: [863, 1597], betDown: [733, 1520], betUp: [835, 1520] },
+    key: [119, 64],
+    small: [76, 43],
+    spinR: 91,
+    jackpots: { at: [[236, 265], [430, 265], [627, 265], [821, 265]], w: 168, h: 40 },
+    fs: [540, 678],
+    window: [161, 684, 895, 1423],
+    strip: [540, 1462],
+  },
+  // art/casino/machines/lanterns.py: the jackpot sign hangs above the machine, and the
+  // feature line goes in the banner under the reels
+  lanterns: {
+    cell: 162,
+    left: 135,
+    top: 646,
+    meters: { credits: [239, 1606], bet: [442, 1606], win: [652, 1607], w: [171, 99, 173], h: 43 },
+    buttons: { lines: [299, 1717], bet: [436, 1717], max: [586, 1717], spin: [950, 1589], auto: [807, 1606], betDown: [370, 1605], betUp: [514, 1605] },
+    key: [88, 44],
+    small: [40, 40],
+    spinR: 72,
+    ladder: { x0: 150, x1: 930, y0: 178, y1: 288 },
+    fs: [542, 1519],
+    window: [135, 646, 945, 1456],
+    strip: [542, 1506],
+  },
+  // art/casino/machines/screens.py: machines painted as whole phone screens
+  ocean: {
+    cell: 186, left: 76, top: 581,
+    meters: { bet: [291, 2052], win: [540, 1727], w: [0, 128, 205], h: 40 },
+    buttons: { spin: [542, 1977], max: [751, 2029], auto: [931, 2029], betDown: [192, 2029], betUp: [392, 2029] },
+    key: [143, 90], small: [41, 48], spinR: 120,
+    jackpots: { at: [[540, 427], [257, 522], [552, 522], [837, 522]], w: [361, 199, 169, 169], h: 40 },
+    fs: [540, 1553], window: [76, 581, 1006, 1511], strip: [540, 1553],
+  },
+  dragon: {
+    cell: 184, left: 82, top: 536,
+    meters: { bet: [391, 1815], win: [802, 1815], w: [0, 151, 306], h: 38 },
+    buttons: { lines: [144, 1991], auto: [302, 1971], spin: [547, 1971], max: [783, 1979], betDown: [254, 1811], betUp: [529, 1811] },
+    key: [124, 124], small: [54, 54], spinR: 135,
+    jackpots: { at: [[542, 368], [250, 483], [552, 483], [843, 483]], w: [388, 224, 212, 200], h: 40 },
+    fs: [540, 1491], window: [82, 536, 1002, 1456], strip: [540, 1491],
+  },
+  empire: {
+    cell: 177, left: 99, top: 548,
+    meters: { credits: [250, 2015], bet: [281, 1877], win: [823, 2015], w: [286, 107, 286], h: 41 },
+    buttons: { spin: [536, 1847], auto: [762, 1854], max: [930, 1847], betDown: [186, 1876], betUp: [374, 1876] },
+    key: [137, 131], small: [36, 41], spinR: 111,
+    jackpots: { at: [[542, 429], [218, 461], [794, 465], [952, 465]], w: [322, 215, 149, 119], h: 40 },
+    fs: [540, 1483], window: [99, 548, 984, 1433], strip: [540, 1483],
+  },
+  thunder: {
+    cell: 183, left: 86, top: 587,
+    meters: { bet: [238, 1816], win: [727, 1816], w: [0, 174, 497], h: 50 },
+    buttons: { bet: [270, 1980], spin: [536, 1997], max: [779, 1983], auto: [962, 1983], betDown: [112, 1814], betUp: [366, 1814] },
+    key: [146, 109], small: [45, 45], spinR: 140,
+    jackpots: { at: [[542, 393], [251, 506], [563, 506], [860, 506]], w: [348, 248, 211, 211], h: 40 },
+    fs: [542, 1524], window: [86, 587, 1001, 1502], strip: [542, 1524],
+  },
+  tiger: {
+    cell: 186, left: 76, top: 584,
+    meters: { bet: [273, 1986], win: [239, 1646], w: [0, 130, 165], h: 40 },
+    buttons: { spin: [539, 1915], max: [780, 1971], auto: [949, 1971], betDown: [181, 1971], betUp: [366, 1971] },
+    key: [148, 95], small: [43, 43], spinR: 142,
+    jackpots: { at: [[537, 506], [764, 520], [333, 520], [143, 515]], w: [213, 165, 154, 130], h: 40 },
+    fs: [539, 1532], window: [76, 584, 1006, 1514], strip: [539, 1532],
+  },
+  cosmic: {
+    cell: 186, left: 73, top: 518,
+    meters: { bet: [279, 1898], win: [510, 1689], w: [0, 108, 217], h: 40 },
+    buttons: { spin: [537, 1890], max: [758, 1906], auto: [934, 1906], betDown: [183, 1906], betUp: [368, 1906] },
+    key: [144, 96], small: [41, 46], spinR: 120,
+    jackpots: { at: [[594, 463], [532, 1552], [233, 1552], [853, 1552]], w: [289, 229, 180, 180], h: 40 },
+    betNote: false,
+    fs: [540, 1478], window: [73, 518, 1003, 1448], strip: [540, 1478],
+  },
+  goldrush: {
+    cell: 203, left: 34, top: 488,
+    meters: { bet: [352, 1649], win: [760, 1649], w: [0, 149, 298], h: 50 },
+    buttons: { spin: [536, 1800], max: [161, 1800], auto: [903, 1800], betDown: [192, 1632], betUp: [513, 1632] },
+    key: [192, 84], small: [69, 69], spinR: 109,
+    jackpots: { at: [[540, 339], [175, 376], [715, 431], [935, 376]], w: [344, 229, 172, 161], h: 40 },
+    fs: [539, 1551], window: [34, 488, 1049, 1503], strip: [539, 1551],
+  },
 };
+const JACKPOT_LED: Record<string, string> = { GRAND: '#ff6a4a', MAJOR: '#e88aff', MINOR: '#6ac4ff', MINI: '#6aff8a' };
 const THEMES: Record<string, CabinetTheme> = {
-  sevens: { edge: 0x2a1406, body: 0xc98a1e, shine: 0xffe7a0, inner: 0x7a4a0a, bulb: 0xffe08a, reelDark: 0x1a0a24, reelLight: 0x3a2048, spin: 'btn-spin', spinGlow: 0x7dffb0, neon: 0xb04cff, art: 'room-slots' },
-  lanterns: { edge: 0x3a0006, body: 0xb8101e, shine: 0xffd76a, inner: 0xe9b949, bulb: 0xffb040, reelDark: 0x22040a, reelLight: 0x4a0c14, spin: 'btn-spin-lanterns', spinGlow: 0xff7a5a, neon: 0xff2a3a, art: 'world-lanterns' },
+  sevens: { edge: 0x2a1406, body: 0xc98a1e, shine: 0xffe7a0, inner: 0x7a4a0a, bulb: 0xffe08a, reelDark: 0x1a0a24, reelLight: 0x3a2048, spin: 'btn-spin', spinGlow: 0x7dffb0, neon: 0xb04cff, art: 'room-slots', skin: 'sevens' },
+  lanterns: { edge: 0x3a0006, body: 0xb8101e, shine: 0xffd76a, inner: 0xe9b949, bulb: 0xffb040, reelDark: 0x22040a, reelLight: 0x4a0c14, spin: 'btn-spin-lanterns', spinGlow: 0xff7a5a, neon: 0xff2a3a, art: 'world-lanterns', skin: 'lanterns' },
   pharaoh: { edge: 0x0a1440, body: 0x1d3aa8, shine: 0xffe08a, inner: 0xe9b949, bulb: 0xffd890, reelDark: 0x0c1430, reelLight: 0x22305c, spin: 'btn-spin-pharaoh', spinGlow: 0x7aa8ff, neon: 0xffb020, art: 'world-pharaoh', skin: 'pharaoh' },
   ocean: { edge: 0x062a3a, body: 0x1a8aa8, shine: 0xbff4ff, inner: 0x7fe0ff, bulb: 0x7fe0ff, reelDark: 0x041828, reelLight: 0x0a3050, spin: 'btn-spin-ocean', spinGlow: 0x7fe0ff, neon: 0x2a9dff, art: 'world-ocean' },
   goldrush: { edge: 0x2a1006, body: 0x8a4a1a, shine: 0xffc070, inner: 0x5a2a0a, bulb: 0xffb050, reelDark: 0x140a04, reelLight: 0x2c1c0c, spin: 'btn-spin-goldrush', spinGlow: 0xffb050, neon: 0xffa020, art: 'world-goldrush' },
@@ -104,6 +204,8 @@ Object.assign(THEMES, {
   tiger: { edge: 0x1a0a02, body: 0xc8701a, shine: 0xffd08a, inner: 0x18a868, bulb: 0xffc060, reelDark: 0x0a1406, reelLight: 0x1e3010, spin: '', spinGlow: 0xffb040, neon: 0xff9a1a, art: 'world-tiger' },
   cosmic: { edge: 0x0a0418, body: 0x5a2ad8, shine: 0xff9aff, inner: 0x2ad8ff, bulb: 0xff6ad8, reelDark: 0x06021a, reelLight: 0x1e0c40, spin: '', spinGlow: 0xff40c0, neon: 0xff40d0, art: 'world-cosmic' },
 });
+// every machine is painted now
+for (const id of Object.keys(PAINTED)) if (THEMES[id]) THEMES[id].skin = id;
 const JACKPOT_COLORS: Record<string, number> = { GRAND: 0xc8102e, MAJOR: 0x6b2fb3, MINOR: 0x1d6aa8, MINI: 0x0f8a5a };
 /**
  * Strokes a payline segment by segment (Phaser's strokePoints drops straight
@@ -198,6 +300,7 @@ export class SlotsScene extends Phaser.Scene {
     const extra = Phaser.Math.Clamp(frame(this).bottom - 1920, 0, 200);
     this.lay = { win: WIN_Y + extra * 0.15, row1: CONSOLE_Y + extra * 0.4, row2: ROW2_Y + extra * 0.8, cab: CAB.y1 + extra };
     const pm = this.painted;
+    this.creditText = undefined;
     CELL = pm?.cell ?? 160;
     LEFT = pm?.left ?? (VW - CELL * 5) / 2;
     TOP = pm?.top ?? 776;
@@ -262,6 +365,7 @@ export class SlotsScene extends Phaser.Scene {
     this.refresh = () => {
       bar();
       this.creditText?.setText(wallet.coins.toLocaleString('en-US'));
+      if (this.creditText && pm) this.creditText.setScale(Math.min(1, (pm.meters.w[0] - 16) / Math.max(1, this.creditText.width)));
     };
 
     if (pm) {
@@ -579,20 +683,40 @@ export class SlotsScene extends Phaser.Scene {
    */
   private paintedConsole(p: Painted): void {
     const [kw, kh] = p.key;
-    const key = (name: string, [x, y]: XY, round: boolean, fn: () => void) => {
-      const w = round ? p.spinR * 2 : kw;
-      const h = round ? p.spinR * 2 : kh;
+    const key = (name: string, [x, y]: XY, round: boolean, fn: () => void, [sw, sh] = p.key) => {
+      const w = round ? p.spinR * 2 : sw;
+      const h = round ? p.spinR * 2 : sh;
       const shade = this.add.graphics().setDepth(24).setAlpha(0);
       shade.fillStyle(0x000000, 0.4);
       if (round) shade.fillCircle(x, y, p.spinR * 0.8);
       else shade.fillRoundedRect(x - w / 2, y - h / 2, w, h, 14);
       const flash = this.add.image(x, y, 'fx-glow').setDisplaySize(w * 1.6, h * 1.6).setDepth(24).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffd890).setAlpha(0);
       // hits reach past the painted key to a thumb's size, without meeting the next one
-      const z = this.add.zone(x, y, round ? w + 20 : kw + 18, Math.max(h, 130)).setInteractive({ useHandCursor: true }).setDepth(25);
-      z.on('pointerdown', () => shade.setAlpha(1));
-      z.on('pointerout', () => shade.setAlpha(0));
-      z.on('pointerup', () => {
+      // the small bet − / + keys sit just above LINES and BET: the two rows split the gap
+      const zh = round ? w : sh < kh ? 54 : p.small ? 100 : Math.max(h, 130);
+      const z = this.add.zone(x, y, round ? w + 20 : w + 18, zh).setInteractive({ useHandCursor: true }).setDepth(25);
+      // SPIN held down for most of a second turns auto on (or off) instead
+      let held: Phaser.Time.TimerEvent | undefined;
+      let wasHeld = false;
+      z.on('pointerdown', () => {
+        shade.setAlpha(1);
+        wasHeld = false;
+        if (round)
+          held = this.time.delayedCall(700, () => {
+            wasHeld = true;
+            shade.setAlpha(0);
+            haptics.fire('medium');
+            this.toggleAuto();
+          });
+      });
+      z.on('pointerout', () => {
         shade.setAlpha(0);
+        held?.remove();
+      });
+      z.on('pointerup', () => {
+        held?.remove();
+        shade.setAlpha(0);
+        if (wasHeld) return;
         flash.setAlpha(0.9);
         this.tweens.add({ targets: flash, alpha: 0, duration: 260 });
         fn();
@@ -601,19 +725,24 @@ export class SlotsScene extends Phaser.Scene {
       return flash;
     };
     const b = p.buttons;
-    key('LINES', b.lines, false, () => this.changeLines(1, true));
-    key('BET', b.bet, false, () => this.changeBet(1, true));
+    if (b.lines) key('LINES', b.lines, false, () => this.changeLines(1, true));
+    if (b.bet) key('BET', b.bet, false, () => this.changeBet(1, true));
     this.spinX = b.spin[0];
     key('SPIN', b.spin, true, () => this.spin());
     key('MAX BET', b.max, false, () => this.maxBet());
     key('AUTO', b.auto, false, () => this.toggleAuto());
+    if (b.betDown) key('BET -', b.betDown, false, () => this.changeBet(-1), p.small);
+    if (b.betUp) key('BET +', b.betUp, false, () => this.changeBet(1), p.small);
     this.autoGlow = this.add.image(b.auto[0], b.auto[1], 'fx-glow').setDisplaySize(kw * 1.9, kh * 1.9).setDepth(24).setBlendMode(Phaser.BlendModes.ADD).setTint(0x7dffb0).setVisible(false);
     this.tweens.add({ targets: this.autoGlow, alpha: 0.35, duration: 500, yoyo: true, repeat: -1 });
     // meters
     const m = p.meters;
-    this.creditText = text(this, m.credits[0], m.credits[1], '', 36, '900', '#ffe9a8', DISPLAY_FONT).setDepth(24);
-    this.totalText = text(this, m.bet[0], m.bet[1] - 8, '', 32, '900', '#ffe9a8', DISPLAY_FONT).setDepth(24);
-    this.betText = text(this, m.bet[0], m.bet[1] + 19, '', 15, '800', '#cbb6d6').setDepth(24);
+    // a slim meter holds one line: the bet's lines go under it instead
+    const slim = m.h < 60;
+    if (m.credits) this.creditText = text(this, m.credits[0], m.credits[1], '', slim ? 30 : 36, '900', '#ffe9a8', DISPLAY_FONT).setDepth(24);
+    this.totalText = text(this, m.bet[0], m.bet[1] - (slim ? 0 : 8), '', slim ? 28 : 32, '900', '#ffe9a8', DISPLAY_FONT).setDepth(24);
+    const note: XY = p.betNote || [m.bet[0], slim ? m.bet[1] + m.h / 2 + 11 : m.bet[1] + 19];
+    this.betText = text(this, note[0], note[1], '', slim ? 13 : 15, '800', '#cbb6d6').setDepth(24).setVisible(p.betNote !== false);
     this.linesText = this.betText;
     // after a win, the WIN meter lights up: tap it to gamble
     const [gx, gy] = m.win;
@@ -677,7 +806,18 @@ export class SlotsScene extends Phaser.Scene {
     const c = this.add.container(0, 0).setDepth(23);
     this.jackpotBoxes = c;
     const pm = this.painted;
-    if (pm) {
+    if (pm?.jackpots) {
+      // painted meters: the amount alone, lit in the meter's own colour
+      const { at, w } = pm.jackpots;
+      this.ladder().forEach(([label, value], i) => {
+        const [x, y] = at[i]!;
+        const v = text(this, x, y, fmt(value), 30, '900', JACKPOT_LED[label]!).setStroke('#000000', 4).setShadow(0, 0, JACKPOT_LED[label]!, 10, false, true);
+        v.setScale(Math.min(1, ((typeof w === 'number' ? w : w[i]!) - 16) / v.width));
+        c.add(v);
+      });
+      return;
+    }
+    if (pm?.ladder) {
       // GRAND across the top, the other three in a row under it
       const { x0, x1, y0, y1 } = pm.ladder;
       const rh = (y1 - y0 - 8) / 2;
@@ -767,6 +907,7 @@ export class SlotsScene extends Phaser.Scene {
   private updateBet(): void {
     if (this.painted) {
       this.totalText.setText(fmt(this.totalBet));
+      this.totalText.setScale(Math.min(1, (this.painted.meters.w[1] - 14) / Math.max(1, this.totalText.width)));
       this.betText.setText(`${fmt(this.lineBet)} × ${this.lineCount} LINES`);
     } else {
       this.linesText.setText(String(this.lineCount));
@@ -1298,7 +1439,11 @@ export class SlotsScene extends Phaser.Scene {
   /** Where the tomb bonus plays: in the painted reel window, or a tall window down the screen. */
   private tombFrame(): TombFrame {
     const p = this.painted;
-    if (p) return { win: p.window, head: [p.ladder.x0, p.ladder.y0, p.ladder.x1, p.ladder.y1], total: p.strip };
+    if (p) {
+      const [x0, y0, x1] = p.window;
+      const head: TombFrame['head'] = p.ladder ? [p.ladder.x0, p.ladder.y0, p.ladder.x1, p.ladder.y1] : [x0, y0 - 130, x1, y0 - 10];
+      return { win: p.window, head, total: p.strip };
+    }
     return { win: [LEFT, TOP, LEFT + CELL * 5, TOP + CELL * ROWS], head: [LEFT, TOP - 140, LEFT + CELL * 5, TOP - 20], total: [VW / 2, TOP + CELL * ROWS + 60] };
   }
 
@@ -1390,7 +1535,7 @@ export class SlotsScene extends Phaser.Scene {
     this.autoLeft = 0;
     this.setAuto(false);
     this.lines.clear();
-    banner(this, 'HOLD & SPIN', `${board.filter(Boolean).length} ${this.m.id === 'dragon' ? 'dragon eggs' : 'lanterns'} locked`);
+    banner(this, 'HOLD & SPIN', `${board.filter(Boolean).length} ${this.m.id === 'dragon' ? 'gold coins' : 'lanterns'} locked`);
     audio.win();
     haptics.fire('success');
     const layer = this.add.container(0, 0).setDepth(20.5);
@@ -1459,7 +1604,7 @@ export class SlotsScene extends Phaser.Scene {
       const { mult, grand } = holdSpinTotal(m, board);
       const order = board.map((l, i) => (l ? i : -1)).filter((i) => i >= 0);
       let sum = 0;
-      this.fsText.setText(this.m.id === 'dragon' ? 'Collecting dragon eggs' : 'Collecting lanterns');
+      this.fsText.setText(this.m.id === 'dragon' ? 'Collecting gold coins' : 'Collecting lanterns');
       order.forEach((i, k) =>
         this.time.delayedCall(k * 160, () => {
           sum += board[i]!.mult * bet;

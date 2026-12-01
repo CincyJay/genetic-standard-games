@@ -264,7 +264,7 @@ export const DRAGONS_HOARD: Machine = {
   scatterPays: [0, 0, 0],
   stacks: { scatter: 3 },
   feature: 'holdspin',
-  blurb: '7+ dragon eggs start Hold & Spin · Grand 2,000×',
+  blurb: '7+ gold coins start Hold & Spin · Grand 2,000×',
   lineBets: [10, 20, 40, 100, 200, 400, 1000],
   holdSpin: {
     trigger: 7,
